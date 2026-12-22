@@ -21,6 +21,8 @@ let package = Package(
         .executableTarget(name: "dscope", dependencies: ["DarwinScopeEngine"]),
         // Checks kernel behaviour the engine relies on; prints evidence, asserts nothing.
         .executableTarget(name: "FeasibilityChecks"),
+        // Measures what history costs to record, store and read, with synthetic snapshots.
+        .executableTarget(name: "StoreBenchmark", dependencies: ["DarwinScopeStore"]),
         .testTarget(name: "DarwinScopeTelemetryTests", dependencies: ["DarwinScopeTelemetry"]),
         .testTarget(name: "DarwinScopeStoreTests", dependencies: ["DarwinScopeStore"]),
         .testTarget(name: "DarwinScopeEngineTests", dependencies: ["DarwinScopeEngine"]),

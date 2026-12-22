@@ -1,10 +1,10 @@
-import Foundation
+import Darwin
 import SQLite3
 
 public enum StoreError: Error, Sendable, Hashable {
     /// The database was written by a newer version of DarwinScope.
     case newerSchema(version: Int)
-    case cannotCreateFile(errno: Int32)
+    case cannotOpenFile(errno: Int32)
     case sqlite(code: Int32, message: String)
 }
 
@@ -28,11 +28,12 @@ final class Database {
     private var statements: [String: OpaquePointer] = [:]
 
     init(path: String) throws {
-        // Created here so that only the owner can ever read it; SQLite gives its -wal and -shm
-        // files the same permissions.
+        // Created here so that only the owner can ever read it, and tightened if the file already
+        // existed; SQLite gives its -wal and -shm files the same permissions.
         let descriptor = open(path, O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
-        guard descriptor >= 0 else { throw StoreError.cannotCreateFile(errno: errno) }
-        close(descriptor)
+        guard descriptor >= 0 else { throw StoreError.cannotOpenFile(errno: errno) }
+        defer { close(descriptor) }
+        guard fchmod(descriptor, 0o600) == 0 else { throw StoreError.cannotOpenFile(errno: errno) }
 
         var opened: OpaquePointer?
         let code = sqlite3_open_v2(path, &opened, SQLITE_OPEN_READWRITE | SQLITE_OPEN_NOMUTEX, nil)

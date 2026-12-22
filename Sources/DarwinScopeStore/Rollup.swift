@@ -1,4 +1,5 @@
 import DarwinScopeTelemetry
+import Foundation
 
 /// Summary of a value over a period. The mean is weighted by time because sampling intervals
 /// vary: a plain average would favour whichever stretch was sampled most often.
@@ -72,6 +73,8 @@ struct BucketBuilder {
     /// How many processes to keep by CPU, and how many more by memory.
     let processLimit: Int
     private var current: Bucket?
+    /// Where the previous interval ended, in nanoseconds since the Unix epoch.
+    private var previousEnd: Int?
 
     init(resolution: HistoryResolution, processLimit: Int) {
         self.resolution = resolution
@@ -84,6 +87,11 @@ struct BucketBuilder {
         guard let interval = snapshot.intervalNanoseconds, interval > 0 else { return [] }
         let end = Int((snapshot.date.timeIntervalSince1970 * 1e9).rounded())
         var position = end - Int(interval)
+        // Wall-clock time drifts against the monotonic interval, so consecutive intervals can
+        // overlap slightly. Count the shared time once. If the clock was set back there is no
+        // sensible overlap, and the interval is recorded where the clock says.
+        if let previousEnd, previousEnd < end { position = max(position, previousEnd) }
+        previousEnd = end
         let width = resolution.seconds * 1_000_000_000
         var finished: [Bucket] = []
         // An interval that crosses a boundary counts towards each bucket for its own share.

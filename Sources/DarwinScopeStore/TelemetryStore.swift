@@ -38,6 +38,7 @@ public actor TelemetryStore {
     static let schemaVersion = 1
     /// Finished buckets held in memory while the database cannot be written.
     static let maximumPending = 200
+    private static let pruneInterval = 600
     /// Rows about the whole system use this in place of a process.
     private static let systemSubject = 0
 
@@ -74,7 +75,6 @@ public actor TelemetryStore {
                     start_us INTEGER NOT NULL,
                     name TEXT NOT NULL,
                     path TEXT,
-                    last_seen INTEGER NOT NULL,
                     UNIQUE (pid, start_us)
                 );
                 CREATE TABLE rollup (
@@ -100,17 +100,29 @@ public actor TelemetryStore {
     /// with the next write, up to a limit.
     public func record(_ snapshot: TelemetrySnapshot) throws {
         for index in builders.indices { pending += builders[index].add(snapshot) }
-        if pending.count > Self.maximumPending {
-            droppedBuckets += pending.count - Self.maximumPending
-            pending.removeFirst(pending.count - Self.maximumPending)
-        }
-        let since = lastWrite.map { snapshot.date.timeIntervalSince($0) }
-        // A negative time means the clock was set back; write rather than wait for it.
-        if let since, since >= 0, since < Double(configuration.writeInterval) { return }
+        defer { dropExcessPending() }
+        guard isDue(lastWrite, every: configuration.writeInterval, at: snapshot.date) else { return }
+        // Set before trying, so that a failure is retried at the normal pace and not on every
+        // snapshot.
         lastWrite = snapshot.date
         try write()
-        let sincePrune = lastPrune.map { snapshot.date.timeIntervalSince($0) }
-        if sincePrune == nil || abs(sincePrune!) >= 600 { try prune(now: snapshot.date) }
+        if isDue(lastPrune, every: Self.pruneInterval, at: snapshot.date) {
+            lastPrune = snapshot.date
+            try prune(now: snapshot.date)
+        }
+    }
+
+    /// A last time in the future means that the clock was set back: act rather than wait for it.
+    private func isDue(_ last: Date?, every seconds: Int, at now: Date) -> Bool {
+        guard let last else { return true }
+        return !(0..<Double(seconds)).contains(now.timeIntervalSince(last))
+    }
+
+    private func dropExcessPending() {
+        let excess = pending.count - Self.maximumPending
+        guard excess > 0 else { return }
+        droppedBuckets += excess
+        pending.removeFirst(excess)
     }
 
     /// Writes everything, including buckets still being filled. Call it before quitting.
@@ -118,6 +130,7 @@ public actor TelemetryStore {
         for index in builders.indices {
             if let bucket = builders[index].finish() { pending.append(bucket) }
         }
+        defer { dropExcessPending() }
         try write()
     }
 
@@ -129,7 +142,7 @@ public actor TelemetryStore {
                     try insert(bucket, Self.systemSubject, metric.rawValue, rollup)
                 }
                 for (identity, process) in bucket.processes {
-                    let subject = try subject(for: identity, process, lastSeen: bucket.start)
+                    let subject = try subject(for: identity, process)
                     for (metric, rollup) in process.metrics {
                         try insert(bucket, subject, metric.rawValue, rollup)
                     }
@@ -155,20 +168,19 @@ public actor TelemetryStore {
             ])
     }
 
-    private func subject(for identity: ProcessIdentity, _ process: ProcessRollup, lastSeen: Int) throws -> Int {
+    private func subject(for identity: ProcessIdentity, _ process: ProcessRollup) throws -> Int {
         try database.run("""
-            INSERT INTO process (pid, start_us, name, path, last_seen) VALUES (?, ?, ?, ?, ?)
+            INSERT INTO process (pid, start_us, name, path) VALUES (?, ?, ?, ?)
             ON CONFLICT (pid, start_us) DO UPDATE SET
-                name = excluded.name, path = excluded.path, last_seen = max(last_seen, excluded.last_seen)
+                name = excluded.name, path = excluded.path
             RETURNING id
             """, [
                 .integer(Int(identity.pid)), .integer(Int(identity.startTimeMicroseconds)), .text(process.name),
-                process.path.map { .text($0) } ?? .null, .integer(lastSeen),
+                process.path.map { .text($0) } ?? .null,
             ]) { $0.integer(0) }[0]
     }
 
     func prune(now: Date) throws {
-        lastPrune = now
         let seconds = Int(now.timeIntervalSince1970)
         try database.transaction {
             for resolution in HistoryResolution.allCases {
@@ -176,8 +188,12 @@ public actor TelemetryStore {
                 try database.run("DELETE FROM rollup WHERE resolution = ? AND bucket < ?",
                                  [.integer(resolution.rawValue), .integer(cutoff)])
             }
-            let longest = configuration.retention.values.max() ?? 0
-            try database.run("DELETE FROM process WHERE last_seen < ?", [.integer(seconds - longest)])
+            // Names are personal data: keep them only while some history refers to them.
+            try database.run("""
+                DELETE FROM process WHERE NOT EXISTS (
+                    SELECT 1 FROM rollup WHERE subject = process.id AND resolution IN (1, 10, 60)
+                )
+                """)
         }
     }
 
@@ -193,6 +209,9 @@ public actor TelemetryStore {
     }
 
     // MARK: Reading
+
+    // Reads cover finished buckets. They first try to write those still in memory; if that fails
+    // they return what is on disk, and `record` reports the error.
 
     /// Periods that were not observed have no point; they are not filled in.
     public func history(
@@ -216,7 +235,7 @@ public actor TelemetryStore {
     public func busiestProcesses(
         in range: Range<Date>, resolution: HistoryResolution, limit: Int = 10
     ) throws -> [ProcessTotal] {
-        try write()
+        try? write()
         return try database.run("""
             SELECT pid, start_us, name, path, sum(mean * covered_ns) / 1e9 AS cpu_seconds
             FROM rollup JOIN process ON process.id = rollup.subject
@@ -235,7 +254,7 @@ public actor TelemetryStore {
     private func points(
         subject: Int, metric: Int, _ range: Range<Date>, _ resolution: HistoryResolution
     ) throws -> [HistoryPoint] {
-        try write()
+        try? write()
         return try database.run("""
             SELECT bucket, mean, minimum, maximum, covered_ns FROM rollup
             WHERE resolution = ? AND bucket >= ? AND bucket < ? AND subject = ? AND metric = ?
