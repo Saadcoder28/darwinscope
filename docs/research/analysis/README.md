@@ -1,6 +1,6 @@
 # Experiment analysis
 
-`analyze.py` turns the raw data of the sampling experiment into its tables and figure. It follows sections 5 to 8 of the [methodology](../experiment-methodology.md). It was written before any evaluation data existed, and has so far run on invented data only.
+`analyze.py` turns the raw data of the sampling experiment into its tables and figure. It follows sections 5 to 8 of the [methodology](../experiment-methodology.md). It was written before any evaluation data existed. So far it has run on invented data and on a short trial session from the Mac (ten 4-second runs), which only checks the format.
 
 ```sh
 python3 -m pip install numpy matplotlib

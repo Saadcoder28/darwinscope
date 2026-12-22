@@ -247,17 +247,22 @@ def interpolated_error(points, cost):
 class Results:
     def __init__(self, rows):
         self.rows = rows
-        self.cells = defaultdict(dict)
+        cells = defaultdict(dict)
         for row in rows:
-            self.cells[row["workload"], row["policy"], row["budget"]][row["seed"]] = row
+            cells[row["workload"], row["policy"], row["budget"]][row["seed"]] = row
+        self.cells = dict(cells)
+
+    def cell(self, workload, policy, budget=MIDDLE):
+        """Runs of one condition by seed. Empty if it was not run."""
+        return self.cells.get((workload, policy, budget), {})
 
     def pairs(self, workload, policy, other, budget=MIDDLE):
-        a, b = self.cells[workload, policy, budget], self.cells[workload, other, budget]
+        a, b = self.cell(workload, policy, budget), self.cell(workload, other, budget)
         return [(a[seed], b[seed]) for seed in sorted(a.keys() & b.keys())]
 
     def cost_mismatch(self, workload, policy, budget=MIDDLE):
         """Median profiler CPU of a policy relative to the baseline's: 0.05 for 5% more."""
-        a, b = (list(self.cells[workload, p, budget].values()) for p in (policy, BASE))
+        a, b = (list(self.cell(workload, p, budget).values()) for p in (policy, BASE))
         if not a or not b:
             return float("nan")
         return float(np.median([r["profiler_share"] for r in a]) / np.median([r["profiler_share"] for r in b]) - 1)
@@ -361,7 +366,7 @@ def criteria_rows(results, slowdown, runs_expected=10):
         c = results.compare(workload, METHOD, BASE)
         known = not np.isnan(c["median_difference"])
         add(f"No serious harm on {workload}: error at most 10% higher", known, known and c["median_difference"] <= 0.10, describe(c))
-    shares = [r["profiler_share"] for r in results.cells["S4", METHOD, MIDDLE].values()]
+    shares = [r["profiler_share"] for r in results.cell("S4", METHOD).values()]
     add("Profiler overhead on S4 at most 2% of one core", bool(shares), bool(shares) and np.median(shares) <= 0.02,
         f"median {100 * np.median(shares):.3f}%" if shares else "")
     s = next((r for r in slowdown if r["policy"] == METHOD), None)
@@ -376,6 +381,10 @@ def criteria_rows(results, slowdown, runs_expected=10):
 
 
 def describe(c):
+    if not c["pairs"]:
+        return f"{c['workload']}: not run"
+    if np.isnan(c["median_difference"]):
+        return f"{c['workload']}: cost differs by {100 * c['cost_mismatch']:+.1f}% and the baseline's other budgets do not cover it"
     text = f"{c['workload']} {100 * c['median_difference']:+.1f}% ({100 * c['ci_low']:+.1f} to {100 * c['ci_high']:+.1f}), {c['pairs']} pairs"
     if c["adjusted_for_cost"]:
         return text + f", adjusted for a cost difference of {100 * c['cost_mismatch']:+.1f}%"

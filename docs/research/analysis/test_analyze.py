@@ -195,6 +195,17 @@ class WholeExperiment(unittest.TestCase):
         self.assertAlmostEqual(slowdown[0]["median_slowdown"], 0.01, places=3)
         self.assertLess(results.compare("S1", a.METHOD, a.ABLATION)["median_difference"], -0.3)
 
+    def test_missing_conditions_are_left_out(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            for seed in (1, 2):
+                for policy in (a.BASE, a.METHOD):
+                    write_run(root, f"{seed}-{policy}", "S1", policy, 50, seed, 0.1)
+            results = a.report(root / "out", a.read_stage(root, False), "Test")
+        self.assertEqual(len(a.summary_rows(results)), 2)
+        verdicts = [r["result"] for r in a.criteria_rows(results, [])]
+        self.assertEqual(set(verdicts), {"not decided"})
+
     def test_a_small_gain_does_not(self):
         self.assertEqual(self.analyze(method_error=0.095)[2]["H1"], "NOT MET")
 
