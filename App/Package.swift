@@ -1,0 +1,24 @@
+// swift-tools-version: 6.0
+import PackageDescription
+
+// The app is its own package so that the engine at the repository root builds and tests
+// without SwiftUI. It uses the engine only through the products declared there.
+let package = Package(
+    name: "DarwinScopeApp",
+    platforms: [.macOS(.v15)],
+    dependencies: [
+        .package(name: "darwinscope", path: ".."),
+    ],
+    targets: [
+        // Monitoring state, history, queries and formatting. No SwiftUI, so all of it is
+        // testable without a window.
+        .target(
+            name: "DarwinScopeAppCore",
+            dependencies: [.product(name: "DarwinScopeTelemetry", package: "darwinscope")]
+        ),
+        .target(name: "DarwinScopeUI", dependencies: ["DarwinScopeAppCore"]),
+        .executableTarget(name: "DarwinScope", dependencies: ["DarwinScopeUI"]),
+        .testTarget(name: "DarwinScopeAppCoreTests", dependencies: ["DarwinScopeAppCore"]),
+        .testTarget(name: "DarwinScopeUITests", dependencies: ["DarwinScopeUI"]),
+    ]
+)

@@ -1,0 +1,17 @@
+scenario,policy,mse_ratio_vs_uniform,ci_low,ci_high,spend_vs_budget
+heterogeneous,uniform,1.000,1.000,1.000,1.000
+heterogeneous,aimd,0.538,0.500,0.574,1.000
+heterogeneous,sqrt,0.394,0.357,0.435,1.000
+heterogeneous,oracle,0.293,0.268,0.322,1.000
+homogeneous,uniform,1.000,1.000,1.000,1.000
+homogeneous,aimd,1.227,1.218,1.235,1.000
+homogeneous,sqrt,1.036,1.022,1.051,1.000
+homogeneous,oracle,0.877,0.865,0.888,1.000
+shift,uniform,1.000,1.000,1.000,1.000
+shift,aimd,0.528,0.488,0.568,1.000
+shift,sqrt,0.488,0.426,0.556,1.000
+shift,oracle,0.330,0.302,0.362,1.000
+periodic,uniform,1.000,1.000,1.000,1.000
+periodic,aimd,0.965,0.952,0.978,1.000
+periodic,sqrt,0.868,0.847,0.891,1.000
+periodic,oracle,0.985,0.973,0.997,1.000

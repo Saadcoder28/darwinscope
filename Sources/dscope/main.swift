@@ -45,6 +45,10 @@ func megabytes(_ bytes: UInt64) -> String { String(format: "%.1f MB", Double(byt
 func percent(_ fraction: Double) -> String { String(format: "%.1f%%", fraction * 100) }
 func milliseconds(_ nanoseconds: UInt64) -> String { String(format: "%.2f ms", Double(nanoseconds) / 1e6) }
 
+// Output to a file or pipe is block-buffered by default, which would delay live snapshots and
+// lose the last ones when the tool is interrupted.
+setlinebuf(stdout)
+
 let source = LiveTelemetrySource()
 
 if let pid {
