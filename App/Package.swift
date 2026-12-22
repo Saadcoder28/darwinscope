@@ -14,7 +14,10 @@ let package = Package(
         // testable without a window.
         .target(
             name: "DarwinScopeAppCore",
-            dependencies: [.product(name: "DarwinScopeTelemetry", package: "darwinscope")]
+            dependencies: [
+                .product(name: "DarwinScopeTelemetry", package: "darwinscope"),
+                .product(name: "DarwinScopeStore", package: "darwinscope"),
+            ]
         ),
         .target(name: "DarwinScopeUI", dependencies: ["DarwinScopeAppCore"]),
         // The only target that links the engine, so nothing else can read the system.

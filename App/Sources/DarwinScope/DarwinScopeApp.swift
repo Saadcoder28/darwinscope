@@ -2,35 +2,76 @@ import AppKit
 import DarwinScopeAppCore
 import DarwinScopeEngine
 import DarwinScopeUI
+import Foundation
 import SwiftUI
 
 @main
 struct DarwinScopeApp: App {
+    @NSApplicationDelegateAdaptor private var delegate: AppDelegate
     @State private var model: MonitorModel
     private let origin: DataOrigin
+    private let launchProblem: String?
 
     init() {
         // Invented data, for screenshots and demonstrations that must not show real processes.
         if CommandLine.arguments.contains("--sample-data") {
             origin = .sample
+            launchProblem = nil
             model = MonitorModel(source: MockTelemetrySource(), inspectionPolicy: .sampleData)
         } else {
             origin = .live
             // No process may be inspected in detail until there are test workloads to allow.
-            model = MonitorModel(source: LiveTelemetrySource(), inspectionPolicy: .nothing)
+            var saved: SavedHistory?
+            var problem: String?
+            do {
+                saved = try SavedHistory(folder: Self.historyFolder)
+            } catch {
+                // Still useful without it, so say so and carry on.
+                problem = "History is not being saved: \(error)"
+            }
+            launchProblem = problem
+            model = MonitorModel(
+                source: LiveTelemetrySource(), inspectionPolicy: .nothing, savedHistory: saved
+            )
         }
         // A binary started by `swift run` has no bundle, so it would get no Dock icon or menus.
         NSApplication.shared.setActivationPolicy(.regular)
     }
 
+    /// `--history-folder <path>` keeps development runs away from the real history.
+    private static var historyFolder: URL {
+        let arguments = CommandLine.arguments
+        if let option = arguments.firstIndex(of: "--history-folder"), option + 1 < arguments.count {
+            return URL(filePath: arguments[option + 1], directoryHint: .isDirectory)
+        }
+        return .applicationSupportDirectory.appending(path: "DarwinScope", directoryHint: .isDirectory)
+    }
+
     var body: some Scene {
         Window("DarwinScope", id: "main") {
-            RootView(model: model, origin: origin)
+            RootView(model: model, origin: origin, launchProblem: launchProblem)
                 .onAppear {
+                    delegate.model = model
                     model.start()
                     NSApplication.shared.activate()
                 }
         }
         .defaultSize(width: 1180, height: 780)
+    }
+}
+
+/// Holds up quitting for the moment it takes to save the readings still in memory.
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    var model: MonitorModel?
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard let model, let saved = model.savedHistory else { return .terminateNow }
+        model.pause()
+        Task {
+            await saved.close()
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
     }
 }
