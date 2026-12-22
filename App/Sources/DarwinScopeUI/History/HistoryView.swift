@@ -1,7 +1,7 @@
 import DarwinScopeAppCore
 import SwiftUI
 
-/// Everything still held in memory for this session, as charts or as a table.
+/// This session's readings, as charts or as a table, and the averages saved on disk.
 struct HistoryView: View {
     enum Range: Double, CaseIterable, Identifiable {
         case fiveMinutes = 300, fifteenMinutes = 900, hour = 3600, all = 0
@@ -24,6 +24,8 @@ struct HistoryView: View {
 
     let model: MonitorModel
     @State private var range: Range
+    /// Set while saved history is shown in place of this session.
+    @State private var savedRange: SavedRange?
     @State private var presentation: Presentation
 
     init(model: MonitorModel, range: Range = .all, presentation: Presentation = .charts) {
@@ -36,26 +38,39 @@ struct HistoryView: View {
         let points = selectedPoints
         VStack(spacing: 0) {
             HStack {
+                if model.savedHistory != nil {
+                    Picker("History", selection: $savedRange) {
+                        Text("This session").tag(SavedRange?.none)
+                        Text("Last 24 hours").tag(SavedRange?.some(.day))
+                        Text("Last 7 days").tag(SavedRange?.some(.week))
+                        Text("Last 30 days").tag(SavedRange?.some(.month))
+                    }
+                    .fixedSize()
+                }
                 Picker("Range", selection: $range) {
                     ForEach(Range.allCases) { Text($0.label).tag($0) }
                 }
-                .fixedSize()
+                .fixedSize().disabled(savedRange != nil)
                 Spacer()
                 Picker("Show as", selection: $presentation) {
                     ForEach(Presentation.allCases) { Text($0.rawValue).tag($0) }
                 }
-                .pickerStyle(.segmented).labelsHidden().fixedSize()
+                .pickerStyle(.segmented).labelsHidden().fixedSize().disabled(savedRange != nil)
             }
             .padding(.horizontal, 16).padding(.vertical, 10)
-            switch presentation {
-            case .charts: charts(points)
-            case .table: table(points)
+            if let savedRange, let saved = model.savedHistory {
+                SavedHistoryView(saved: saved, range: savedRange, host: model.host)
+            } else {
+                switch presentation {
+                case .charts: charts(points)
+                case .table: table(points)
+                }
+                Divider()
+                Text("\(points.count) readings. DarwinScope keeps the latest \(model.history.system.capacity) in memory and discards them when it quits.")
+                    .font(.caption).foregroundStyle(Theme.secondaryInk)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 16).padding(.vertical, 6)
             }
-            Divider()
-            Text("\(points.count) readings. DarwinScope keeps the latest \(model.history.system.capacity) in memory and discards them when it quits.")
-                .font(.caption).foregroundStyle(Theme.secondaryInk)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 16).padding(.vertical, 6)
         }
         .background(Theme.page)
     }

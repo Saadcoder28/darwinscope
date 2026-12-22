@@ -91,6 +91,24 @@ import Testing
         )
     }
 
+    @Test(arguments: Appearance.allCases) func savedHistory(appearance: Appearance) throws {
+        // A week of minutes with a night missing.
+        let points = (0..<10_080).filter { !(4000..<4500).contains($0) }.map { minute in
+            TimePoint(
+                id: minute, x: Date(timeIntervalSince1970: 1_800_000_000 + Double(minute) * 60),
+                y: 0.3 + 0.2 * sin(Double(minute) / 200), segment: minute < 4000 ? 0 : 1
+            )
+        }
+        let bytes = points.map { TimePoint(id: $0.id, x: $0.x, y: $0.y * 16e9, segment: $0.segment) }
+        try render(
+            SavedCharts(
+                series: .init(cpu: points, memory: bytes, swap: []),
+                physicalMemoryBytes: MockTelemetrySource().host.physicalMemoryBytes
+            ),
+            name: "saved-history", appearance: appearance
+        )
+    }
+
     @Test(arguments: Appearance.allCases) func wholeWindow(appearance: Appearance) throws {
         try render(
             RootView(model: model(snapshots: 60), origin: .sample), name: "window", appearance: appearance

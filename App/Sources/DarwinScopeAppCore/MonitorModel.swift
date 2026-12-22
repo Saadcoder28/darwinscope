@@ -28,6 +28,9 @@ public final class MonitorModel {
         }
     }
 
+    /// Nil when nothing is saved to disk.
+    public let savedHistory: SavedHistory?
+
     @ObservationIgnored private let source: any TelemetrySource
     @ObservationIgnored private let inspectionPolicy: InspectionPolicy
     @ObservationIgnored private var session: Task<Void, Never>?
@@ -36,8 +39,10 @@ public final class MonitorModel {
         source: any TelemetrySource,
         interval: Duration = .seconds(1),
         history: TelemetryHistory = TelemetryHistory(),
-        inspectionPolicy: InspectionPolicy = .nothing
+        inspectionPolicy: InspectionPolicy = .nothing,
+        savedHistory: SavedHistory? = nil
     ) {
+        self.savedHistory = savedHistory
         self.source = source
         self.inspectionPolicy = inspectionPolicy
         self.interval = SamplingConfiguration(interval: interval).interval
@@ -94,6 +99,7 @@ public final class MonitorModel {
     func receive(_ snapshot: TelemetrySnapshot) {
         latest = snapshot
         history.append(snapshot, keeping: selection)
+        savedHistory?.record(snapshot)
         if let sample = sample(for: selection) { selectedSample = sample }
     }
 
