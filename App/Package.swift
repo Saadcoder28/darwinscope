@@ -16,6 +16,9 @@ let package = Package(
             name: "DarwinScopeAppCore",
             dependencies: [.product(name: "DarwinScopeTelemetry", package: "darwinscope")]
         ),
+        .target(name: "DarwinScopeUI", dependencies: ["DarwinScopeAppCore"]),
+        .executableTarget(name: "DarwinScope", dependencies: ["DarwinScopeUI"]),
         .testTarget(name: "DarwinScopeAppCoreTests", dependencies: ["DarwinScopeAppCore"]),
+        .testTarget(name: "DarwinScopeUITests", dependencies: ["DarwinScopeUI"]),
     ]
 )

@@ -1,0 +1,66 @@
+import AppKit
+import DarwinScopeTelemetry
+import SwiftUI
+import Testing
+@testable import DarwinScopeAppCore
+@testable import DarwinScopeUI
+
+/// Lays out and draws each screen offscreen. Set DARWINSCOPE_RENDER_DIR to keep the images.
+@MainActor @Suite(.serialized) struct RenderingTests {
+    enum Appearance: String, CaseIterable, Sendable {
+        case light, dark
+        var name: NSAppearance.Name { self == .light ? .aqua : .darkAqua }
+    }
+
+    private func model(snapshots count: Int, scenario: MockTelemetrySource.Scenario = .cpuSpikes) -> MonitorModel {
+        let source = MockTelemetrySource(scenario: scenario)
+        let model = MonitorModel(source: source)
+        var generator = source.makeGenerator(interval: .seconds(1))
+        for second in 0..<count {
+            model.receive(generator.next(date: Date(timeIntervalSince1970: 1_800_000_000 + Double(second))))
+        }
+        return model
+    }
+
+    /// Draws the view and requires more than one color, so a blank result fails.
+    private func render(
+        _ view: some View, name: String, appearance: Appearance, size: CGSize = CGSize(width: 1100, height: 780)
+    ) throws {
+        let host = NSHostingView(rootView: view.frame(width: size.width, height: size.height))
+        host.frame = CGRect(origin: .zero, size: size)
+        let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.appearance = NSAppearance(named: appearance.name)
+        window.contentView = host
+        host.layoutSubtreeIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: bitmap)
+        var colors: Set<NSColor> = []
+        for x in stride(from: 0, to: bitmap.pixelsWide, by: 7) {
+            for y in stride(from: 0, to: bitmap.pixelsHigh, by: 7) {
+                if let color = bitmap.colorAt(x: x, y: y) { colors.insert(color) }
+            }
+        }
+        #expect(colors.count > 5, "\(name) looks blank")
+        if let directory = ProcessInfo.processInfo.environment["DARWINSCOPE_RENDER_DIR"] {
+            let png = try #require(bitmap.representation(using: .png, properties: [:]))
+            try png.write(to: URL(filePath: directory).appending(path: "\(name)-\(appearance.rawValue).png"))
+        }
+    }
+
+    @Test(arguments: Appearance.allCases) func dashboard(appearance: Appearance) throws {
+        try render(DashboardView(model: model(snapshots: 200)), name: "dashboard", appearance: appearance)
+    }
+
+    @Test func dashboardBeforeAnyData() throws {
+        try render(DashboardView(model: model(snapshots: 0)), name: "dashboard-empty", appearance: .light)
+    }
+
+    @Test func dashboardUnderMemoryPressure() throws {
+        try render(
+            DashboardView(model: model(snapshots: 120, scenario: .memoryPressure)),
+            name: "dashboard-pressure", appearance: .light
+        )
+    }
+}
