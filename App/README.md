@@ -1,12 +1,20 @@
 # DarwinScope app
 
 The SwiftUI app, kept in its own package so the engine at the repository root builds without
-SwiftUI. It sees the engine only through the `DarwinScopeTelemetry` interfaces.
+SwiftUI. The core and interface code see only the `DarwinScopeTelemetry` interfaces; the
+executable is the one place that links the engine.
 
 ```bash
 App/Scripts/swift.sh test             # build and test
 App/Scripts/swift.sh run DarwinScope  # run from the terminal
 App/Scripts/bundle.sh                 # build App/.build/DarwinScope.app
+```
+
+The app shows live data from this Mac. Start it with `--sample-data` to show invented data
+instead, for screenshots and demonstrations that must not reveal real process names:
+
+```bash
+App/Scripts/swift.sh run DarwinScope --sample-data
 ```
 
 The script also works without Xcode: it selects a macOS 26 SDK, because the 27 SDK's `@State`
@@ -25,14 +33,16 @@ macro ships only with Xcode, and it adds the Swift Testing plugin to the search 
 Rules the views rely on:
 
 - A value that was not measured is `nil` and shown as "—", never as zero.
-- A dropped snapshot, a pause or an interval change breaks the chart line.
+- A dropped snapshot, a pause, an interval change or system sleep breaks the chart line.
+- The engine refreshes CPU load at most every 250 ms and memory about once a second. At the
+  500 ms setting, memory values therefore repeat.
 - A process is identified by PID and start time, because PIDs are reused.
 
 ## Inspection limits
 
 Thread inspection goes through `InspectionPolicy`, which `MonitorModel` checks before it calls the
-engine. The default allows nothing. Live builds should allow only the folder that holds the
-project's own test workloads. The process list and its basic CPU and memory totals are not
+engine. The app allows nothing on live data for now. Later it should allow only the folder that
+holds the project's own test workloads. The process list and its basic CPU and memory totals are not
 affected.
 
 ## Interface (`DarwinScopeUI`)
@@ -50,6 +60,9 @@ Accessibility rules:
   and highest values.
 - Status is an icon and a word, never color alone.
 - Light and dark colors are chosen separately. Text never takes a series color.
+
+`LiveDataTests` runs the model on the real engine and checks that the readings are plausible. It
+never prints process names.
 
 `RenderingTests` draws each screen offscreen in both appearances and fails if one is blank. It
 does not judge the layout. To look at the images, set `DARWINSCOPE_RENDER_DIR` to a folder.
