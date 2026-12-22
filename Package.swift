@@ -33,9 +33,11 @@ let package = Package(
         .executableTarget(name: "FeasibilityChecks"),
         // Measures what one stack sample costs the profiler and its target.
         .executableTarget(name: "StackBenchmark", dependencies: ["DarwinScopeEngine", "SyntheticWorkload"]),
+        // Reads what the workloads log about themselves.
+        .target(name: "ExperimentSupport", dependencies: ["DarwinScopeEngine"]),
         .testTarget(name: "SamplingPoliciesTests", dependencies: ["SamplingPolicies"]),
         .testTarget(name: "DarwinScopeTelemetryTests", dependencies: ["DarwinScopeTelemetry"]),
-        .testTarget(name: "DarwinScopeEngineTests", dependencies: ["DarwinScopeEngine", "SyntheticWorkload", "PhaseWorkload", "AlgorithmWorkload", "SamplingPolicies"]),
+        .testTarget(name: "DarwinScopeEngineTests", dependencies: ["DarwinScopeEngine", "ExperimentSupport", "SyntheticWorkload", "PhaseWorkload", "AlgorithmWorkload", "SamplingPolicies"]),
         // Measures what history costs to record, store and read, with synthetic snapshots.
         .executableTarget(name: "StoreBenchmark", dependencies: ["DarwinScopeStore"]),
         .testTarget(name: "DarwinScopeStoreTests", dependencies: ["DarwinScopeStore"]),

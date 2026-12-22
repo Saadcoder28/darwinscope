@@ -77,6 +77,7 @@ The app's views and state depend only on a small shared interface, not on the en
 | [`Sources/AlgorithmWorkload`](Sources/AlgorithmWorkload) | Experiment workload S4, a Swift program that sorts, compresses and hashes |
 | [`Sources/StoreBenchmark`](Sources/StoreBenchmark) | Measures the cost of recording, storing and reading history |
 | [`Sources/StackBenchmark`](Sources/StackBenchmark) | Measures the cost of a stack sample |
+| [`Sources/ExperimentSupport`](Sources/ExperimentSupport) | Reads what the workloads log about themselves |
 | [`Sources/FeasibilityChecks`](Sources/FeasibilityChecks) | Records the kernel behavior that the engine relies on |
 | [`App`](App) | SwiftUI app, in its own package |
 | [`docs`](docs) | Research, architecture and experiment design |

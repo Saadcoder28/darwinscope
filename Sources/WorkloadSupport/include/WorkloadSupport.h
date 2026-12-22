@@ -22,14 +22,17 @@ typedef struct {
 // is gone. Returns only on failure. With steady set there is a single, endless phase.
 //
 // Never sleeps. It would block if the output were left unread until the pipe is full, so read it
-// during long runs: expect up to about 1 KB per phase.
+// during long runs: expect up to about 1 KB per phase and per second.
 //
 // Writes lines to standard output. Times are nanoseconds of CLOCK_UPTIME_RAW, which is
 // mach_absolute_time in other units:
 //   functions <name>...
 //   clock <ns that one reading of the CPU clock takes>
 //   begin <phase> <time> <intended share of each function, in millionths>...
-//   end <phase> <time> <CPU ns measured in each function>... <clock readings>
+//   total <phase> <time> <CPU ns measured in each function>... <units done by each>... <clock readings>
+//   end <phase> <time> <the same>
+// A total counts from the start of its phase. It comes about once a second, so that the truth is
+// also known for a phase that is cut short. A unit is the same amount of work in every run.
 int wl_run(const wl_function *functions, int count, uint64_t seed, bool steady);
 
 #endif
