@@ -18,6 +18,7 @@ DarwinScope reads CPU, memory and process data directly from the Darwin kernel, 
 | Per-process disk activity and power estimate | Working, in the app and `dscope --json` |
 | Thread list for one selected process | Working, in `dscope` only. Turned off in the app on live data |
 | Live charts | Working, in the app |
+| Bottleneck detection | Working in `dscope`: busy cores, memory pressure, growing swap, and processes with lasting CPU use, disk use or memory growth. Not in the app yet |
 | History saved to disk | Working, in the app: total CPU, memory and swap for up to 30 days. Not in `dscope` yet |
 | Call-stack sampling | Stacks with function names for this repository's own test programs, as a library. Not in `dscope` or the app yet |
 | Bottleneck detection | Planned |
@@ -68,6 +69,7 @@ The app's views and state depend only on a small shared interface, not on the en
 | [`Sources/DarwinScopeTelemetry`](Sources/DarwinScopeTelemetry) | Snapshot types and the `TelemetrySource` protocol. Makes no system calls |
 | [`Sources/DarwinScopeEngine`](Sources/DarwinScopeEngine) | Collectors, scheduling, thread inspection and stack capture |
 | [`Sources/DarwinScopeStore`](Sources/DarwinScopeStore) | Aggregated history in a local SQLite database |
+| [`Sources/DarwinScopeDiagnostics`](Sources/DarwinScopeDiagnostics) | Rules that find bottlenecks in snapshots |
 | [`Sources/SamplingPolicies`](Sources/SamplingPolicies) | Fixed and adaptive sampling policies. Pure functions, no system calls |
 | [`Sources/CDarwinShim`](Sources/CDarwinShim) | C code for launching a test program and reading its stacks |
 | [`Sources/dscope`](Sources/dscope) | Command-line tool |
