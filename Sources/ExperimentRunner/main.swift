@@ -113,9 +113,18 @@ func runStage(_ stage: Stage, _ options: Options) throws {
     }
     var tuned: TunedTargets = [:]
     if let file = options.tuned { tuned = try JSONDecoder().decode(TunedTargets.self, from: Data(contentsOf: file)) }
-    let runs = stage.runs
+    var runs = stage.runs
     for run in runs where run.condition.isAdaptive && run.condition.configuration(tuned) == nil {
         fail("No tuned target for \(run.id). Pass --tuned.")
+    }
+
+    if stage == .verify {
+        // What an earlier round has checked keeps its result.
+        let checked = try Tuning.checkedSamples(URL(filePath: options.positional[1]), before: options.round)
+        runs.removeAll { run in
+            guard let samples = run.condition.configuration(tuned)?.targetSamples else { return false }
+            return checked[run.condition]?.contains(samples) == true
+        }
     }
 
     let name = stage == .verify ? "verify-\(options.round)" : stage.rawValue
@@ -176,13 +185,10 @@ func choose(_ options: Options) throws {
         let label = "\(condition.workload.rawValue) \(policy) at \(budget)/s"
         guard let choice = tuning.choose(condition) else { fail("\(label): data is missing") }
         var line = String(format: "\(label): baseline %.3f%%", 100 * choice.baselineShare)
-        if let mismatch = choice.mismatch, let samples = choice.checkedSamples {
-            line += String(format: ", \(samples) samples cost %+.1f%% of that", 100 * mismatch)
-        }
-        // A choice that already fits stays as it is.
-        let target = choice.mismatch.map { abs($0) <= 0.05 } == true ? choice.checkedSamples : choice.targetSamples
-        guard let target else { fail("\(line), no target reaches it") }
-        print("\(line), target \(target)")
+        for check in choice.checks { line += String(format: ", \(check.samples) samples were %+.1f%% off", 100 * check.mismatch) }
+        guard let target = choice.targetSamples else { fail("\(line), no target reaches it") }
+        let checked = choice.checks.contains { $0.samples == target }
+        print("\(line), target \(target)\(checked ? "" : ", to be checked")")
         tuned[condition.workload.rawValue, default: [:]][budget, default: [:]][policy] = target
     }
     let encoder = JSONEncoder()

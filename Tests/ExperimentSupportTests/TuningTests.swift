@@ -86,12 +86,29 @@ struct TuningTests {
         try save("baseline", fixed(50), seed: 2, share: 0.0021)
 
         let first = try #require(try Tuning(data, round: 0).choose(method))
-        #expect(abs(first.baselineShare - 0.002) < 1e-9 && first.mismatch == nil)
+        #expect(abs(first.baselineShare - 0.002) < 1e-9 && first.checks.isEmpty)
         let samples = try #require(first.targetSamples)
+        #expect(try Tuning.checkedSamples(data, before: 1).isEmpty)
+
+        // 20% too expensive: choose again, lower.
         try save("verify-1", method, seed: 1, share: 0.0024, samples: samples)
         let second = try #require(try Tuning(data, round: 1).choose(method))
-        #expect(abs(try #require(second.mismatch) - 0.2) < 1e-6)
-        #expect(second.checkedSamples == samples)
+        #expect(abs(try #require(second.checks.first).mismatch - 0.2) < 1e-6)
         #expect(try #require(second.targetSamples) < samples)
+        #expect(try Tuning.checkedSamples(data, before: 2) == [method: [samples]])
+
+        // Still no fit after the last round: the closest one that was checked, from any round.
+        try save("verify-2", method, seed: 1, share: 0.0018, samples: 70)
+        try save("verify-3", method, seed: 1, share: 0.0023, samples: 90)
+        #expect(try Tuning(data, round: 2).choose(method)?.targetSamples != 70)
+        #expect(try Tuning(data, round: 3).choose(method)?.targetSamples == 70)
+    }
+
+    @Test func keepsAChoiceThatFits() throws {
+        let tuning = Tuning(traces: [.s1: [trace(1)]], fixed: [
+            Condition(.s1, .fixedSegments, 25): 0.001, Condition(.s1, .fixedSegments, 50): 0.002,
+            Condition(.s1, .fixedSegments, 1000): 0.011,
+        ], checks: [Condition(.s1, .targetCounters, 50): [(samples: 123, share: 0.00209), (samples: 99, share: 0.0015)]])
+        #expect(tuning.choose(Condition(.s1, .targetCounters, 50))?.targetSamples == 123)
     }
 }

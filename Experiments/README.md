@@ -16,11 +16,13 @@ swift build -c release
 | 2. Measure what fixed rates cost | `run floor <data>`, `run baseline <data>` | 28 | 1.3 |
 | 3. Choose target sample counts | `choose <data> Experiments/tuned.json`, then commit the file | | |
 | 4. Check their cost live | `run verify <data> --round 1 --tuned Experiments/tuned.json` | 36 | 1.6 |
-| 5. If one is off by more than 5% | `choose <data> Experiments/tuned.json --round 1`, commit, `run verify … --round 2`. At most three rounds | | |
+| 5. If one is off by more than 5% | `choose <data> Experiments/tuned.json --round 1`, commit, `run verify … --round 2`. At most three rounds, each followed by `choose` | | |
 | 6. Pilot | `run pilot <data> --tuned Experiments/tuned.json` | 12 | 0.5 |
 | 7. First pass | `run first <data> --tuned Experiments/tuned.json` | 170 | 7.7 |
 | 8. Second pass | `run second <data> --tuned Experiments/tuned.json` | 80 | 3.6 |
 
+- `<data>` must lie outside the git checkout, for example in `../experiment-data`. Inside it, the new files would count as uncommitted changes, and the runner would refuse to start.
+- `verify` skips target sample counts that an earlier round has checked. After round 3, `choose … --round 3` keeps the closest count that was checked in any round, and prints how far off it was.
 - Every stage except `trial` needs a release build, a committed checkout and mains power.
 - Before each run, six 5-second readings of system CPU in a row must be below 5% with a nominal thermal state. After 10 minutes without that, the session stops.
 - To go on after a stop, repeat the command. Finished runs are kept. What a cut-off run left behind moves to `interrupted-<time>/`.
