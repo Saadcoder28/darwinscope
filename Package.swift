@@ -13,12 +13,16 @@ let package = Package(
         // build against it and supply its own mock source.
         .target(name: "DarwinScopeTelemetry"),
         // Everything that talks to the kernel.
-        .target(name: "DarwinScopeEngine", dependencies: ["DarwinScopeTelemetry"]),
+        .target(name: "DarwinScopeEngine", dependencies: ["DarwinScopeTelemetry", "CDarwinShim"]),
+        // C code for what Swift cannot do safely, such as working while a thread is suspended.
+        .target(name: "CDarwinShim"),
+        // Test program for the stack sampler, with functions that use known shares of CPU time.
+        .executableTarget(name: "SyntheticWorkload", dependencies: ["CDarwinShim"]),
         // Command-line front end, also used to compare the engine with ps and vm_stat.
         .executableTarget(name: "dscope", dependencies: ["DarwinScopeEngine"]),
         // Checks kernel behaviour the engine relies on; prints evidence, asserts nothing.
         .executableTarget(name: "FeasibilityChecks"),
         .testTarget(name: "DarwinScopeTelemetryTests", dependencies: ["DarwinScopeTelemetry"]),
-        .testTarget(name: "DarwinScopeEngineTests", dependencies: ["DarwinScopeEngine"]),
+        .testTarget(name: "DarwinScopeEngineTests", dependencies: ["DarwinScopeEngine", "SyntheticWorkload"]),
     ]
 )
