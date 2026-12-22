@@ -115,7 +115,7 @@ GitHub Actions builds and tests the engine on macOS 26 for pull requests that ch
 - Processes that start and exit between two snapshots are not seen.
 - CPU counters can lag by about 10 ms, so very short sampling intervals carry visible error.
 - Core types come from undocumented device data. They are reported as unknown if they disagree with the documented core counts.
-- The app has not been built with full Xcode, and its live window has not been tested interactively.
+- The app's tests pass, but its live window has not been tested interactively.
 
 ## Roadmap
 
