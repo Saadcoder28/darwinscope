@@ -13,7 +13,8 @@ import Testing
         for _ in 0..<50 {
             let frames = symbolizer.frames(of: try #require(try target.capture().first))
             let own = frames.filter { $0.image == "SyntheticWorkload" }.compactMap(\.function)
-            if own == ["work_a", "caller", "main"] { matches += 1 }
+            // work_a also calls a function that reads the clock.
+            if own.suffix(3) == ["work_a", "caller", "main"] { matches += 1 }
             outermost = frames.last
             usleep(1_000)
         }
@@ -39,6 +40,9 @@ import Testing
         #expect(symbols.function(at: start + 4) == "work_a")
         #expect(symbols.function(at: start - 1) != "work_a")
         #expect(symbols.function(at: 0) == nil)
+        // work_a has a section of its own, and what follows it is not work_a.
+        #expect(symbols.function(at: symbols.functions[index].sectionEnd) != "work_a")
+        #expect(symbols.function(at: symbols.text.upperBound - 1) == nil)
     }
 
     @Test func rejectsDamagedFiles() throws {

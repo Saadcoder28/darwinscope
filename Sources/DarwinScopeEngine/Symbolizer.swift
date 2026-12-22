@@ -60,6 +60,8 @@ public struct Symbolizer: Sendable {
 struct MachOSymbols: Sendable {
     struct Symbol: Sendable {
         var address: UInt64
+        /// Where the section that holds the function ends.
+        var sectionEnd: UInt64
         var name: String
     }
 
@@ -73,6 +75,8 @@ struct MachOSymbols: Sendable {
         guard let header = data.read(mach_header_64.self, at: 0), header.magic == MH_MAGIC_64 else { return nil }
         var text: Range<UInt64>?
         var table: symtab_command?
+        /// The end of every section in the file, in order. Symbols refer to them by number, from 1.
+        var sectionEnds: [UInt64] = []
         var offset = MemoryLayout<mach_header_64>.size
         for _ in 0..<header.ncmds {
             guard let command = data.read(load_command.self, at: offset),
@@ -83,6 +87,11 @@ struct MachOSymbols: Sendable {
                 let name = withUnsafeBytes(of: segment.segname) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
                 let (end, overflow) = segment.vmaddr.addingReportingOverflow(segment.vmsize)
                 if name == SEG_TEXT, !overflow { text = segment.vmaddr..<end }
+                for index in 0..<Int(segment.nsects) {
+                    let position = offset + MemoryLayout<segment_command_64>.size + index * MemoryLayout<section_64>.stride
+                    guard let section = data.read(section_64.self, at: position) else { return nil }
+                    sectionEnds.append(section.addr &+ section.size)
+                }
             case UInt32(LC_SYMTAB):
                 table = data.read(symtab_command.self, at: offset)
             default: break
@@ -96,26 +105,31 @@ struct MachOSymbols: Sendable {
             guard let entry = data.read(nlist_64.self, at: Int(table.symoff) + index * MemoryLayout<nlist_64>.stride)
             else { return nil }
             // Skip debugger entries and symbols that are not defined in this file.
+            let section = Int(entry.n_sect) - 1
             guard Int32(entry.n_type) & N_STAB == 0, Int32(entry.n_type) & N_TYPE == N_SECT, text.contains(entry.n_value),
+                  sectionEnds.indices.contains(section),
                   let name = data.string(at: Int(table.stroff) + Int(entry.n_un.n_strx), before: Int(table.stroff) + Int(table.strsize)),
                   // The header is a symbol too, but no function.
                   name != "__mh_execute_header"
             else { continue }
-            functions.append(Symbol(address: entry.n_value, name: name.hasPrefix("_") ? String(name.dropFirst()) : name))
+            functions.append(Symbol(address: entry.n_value, sectionEnd: sectionEnds[section], name: name.hasPrefix("_") ? String(name.dropFirst()) : name))
         }
         self.text = text
         self.functions = functions.sorted { $0.address < $1.address }
     }
 
-    /// The last function that starts at or before the address. The file does not say where a
-    /// function ends, so an address in a stripped one gets the name of its predecessor.
+    /// The last function that starts at or before the address, in the same section. The file does
+    /// not say where a function ends, so an address in one without a symbol gets the name of its
+    /// predecessor. The section limit keeps the linker's jump stubs, which have no symbols, from
+    /// being counted as the last function before them.
     func function(at address: UInt64) -> String? {
         var low = 0, high = functions.count
         while low < high {
             let middle = (low + high) / 2
             if functions[middle].address <= address { low = middle + 1 } else { high = middle }
         }
-        return low > 0 ? functions[low - 1].name : nil
+        guard low > 0, address < functions[low - 1].sectionEnd else { return nil }
+        return functions[low - 1].name
     }
 }
 
