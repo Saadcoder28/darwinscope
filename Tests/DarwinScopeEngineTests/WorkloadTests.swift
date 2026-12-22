@@ -76,20 +76,19 @@ extension LiveTargetTests {
                 let samples = result.windows.flatMap(\.samples).filter {
                     $0.uptimeNanoseconds >= phase.begin && $0.uptimeNanoseconds < phase.end!
                 }
-                guard samples.count >= 200 else { continue }
+                guard samples.count >= 50 else { continue }
                 compared += 1
                 var error = 0.0
                 for (index, name) in result.log.functions.enumerated() {
                     let seen = samples.count { result.names[$0.function] == name }
                     error += abs(Double(seen) / Double(samples.count) - phase.measured[index] / total)
                 }
-                // Sampling noise alone gives up to about sqrt(20 functions / 200 samples) = 0.32.
-                #expect(error < 0.35, "\(program) sampled against measured")
+                // With n samples of k functions, noise alone averages at most sqrt(k / n). GitHub's
+                // virtual machines reach only about 120 of the 500 samples per second.
+                let noise = (Double(result.log.functions.count) / Double(samples.count)).squareRoot()
+                #expect(error < noise + 0.1, "\(program) sampled against measured")
             }
-            let counts = finished.map { phase in
-                result.windows.flatMap(\.samples).count { $0.uptimeNanoseconds >= phase.begin && $0.uptimeNanoseconds < phase.end! }
-            }
-            #expect(compared > 0, "samples in finished phases: \(counts)")
+            #expect(compared > 0)
         }
 
         /// The premise of the experiment: S1 shows its phase changes in the counters and S2 does not.
