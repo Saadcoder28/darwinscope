@@ -73,7 +73,7 @@ public struct TelemetryHistory: Sendable {
     /// Histories of processes missing from the snapshot are dropped, except `keeping`.
     /// Presence decides, not `snapshot.exited`, because a dropped snapshot loses its events.
     public mutating func append(_ snapshot: TelemetrySnapshot, keeping: ProcessIdentity? = nil) {
-        if let lastSequence, snapshot.sequence != lastSequence + 1 { segment += 1 }
+        if let lastSequence, snapshot.sequence != lastSequence + 1 || sleptBefore(snapshot) { segment += 1 }
         lastSequence = snapshot.sequence
         let id = nextID
         nextID += 1
@@ -99,5 +99,12 @@ public struct TelemetryHistory: Sendable {
             alive[keeping] = buffer
         }
         processes = alive
+    }
+
+    /// Sampling stops while the Mac sleeps, but the sequence continues. The measured interval
+    /// excludes sleep and the date does not, so a clear difference means time is missing.
+    private func sleptBefore(_ snapshot: TelemetrySnapshot) -> Bool {
+        guard let last = system.last, let interval = snapshot.intervalNanoseconds else { return false }
+        return snapshot.date.timeIntervalSince(last.date) - Double(interval) / 1e9 > 2
     }
 }
