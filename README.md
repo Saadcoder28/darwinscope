@@ -17,8 +17,8 @@ DarwinScope reads CPU, memory and process data directly from the Darwin kernel, 
 | Per-process CPU and memory | Working, in the app and `dscope`, for the user's own processes |
 | Per-process disk activity and power estimate | Working, in the app and `dscope --json` |
 | Thread list for one selected process | Working, in `dscope` only. Turned off in the app on live data |
-| Charts and session history | Working, in the app. History is lost when the app quits |
-| History saved to disk | Storage module built and tested, not yet used by the app or `dscope` |
+| Live charts | Working, in the app |
+| History saved to disk | Working, in the app: total CPU, memory and swap for up to 30 days. Not in `dscope` yet |
 | Call-stack sampling | Stacks with function names for this repository's own test programs, as a library. Not in `dscope` or the app yet |
 | Bottleneck detection | Planned |
 | Adaptive sampling | Policies and a profiler that follows them, tested on a synthetic program. Not evaluated yet |
@@ -99,7 +99,7 @@ The [architecture document](docs/architecture.md) covers storage, overhead budge
 
 The research question is whether a profiler can sample call stacks less often without losing accuracy. The planned method samples quickly until a profile is precise enough, slows down, and speeds up again when inexpensive process counters show a change.
 
-- **Evidence so far is simulation only**, using invented data. Error was 12% to 21% lower than the main baseline when most changes were visible in the counters. There was no gain when none were.
+- **Evidence so far is simulation only**, using invented data. In a model of the planned experiment, error was 13% to 25% lower than the main baseline. No accuracy result from a real Mac exists yet.
 - **The idea builds on earlier work**, especially Sembrant et al. (2011). The aim is a measured evaluation on macOS, not a new class of algorithm.
 - **Success thresholds are written down before data is collected**, and negative results will be reported.
 
@@ -121,6 +121,7 @@ GitHub Actions builds and tests the engine and the app on macOS 26 for pull requ
 ## Privacy and security
 
 - Everything stays on the Mac. There is no network code.
+- On live data, the app saves total CPU, memory and swap use to `~/Library/Application Support/DarwinScope`, in a file that only the user's own account can read. It saves no process names. The History screen can delete everything.
 - DarwinScope does not need root, private entitlements or changes to System Integrity Protection.
 - The app cannot read the threads of any process on live data. `dscope --pid` reads only the process it is given.
 - Stack sampling accepts only test programs from this repository that DarwinScope launched itself. Each one hands over access to itself, so other processes stay out of reach and no administrator approval is needed.
@@ -136,7 +137,7 @@ GitHub Actions builds and tests the engine and the app on macOS 26 for pull requ
 
 ## Roadmap
 
-1. History on disk in the app and `dscope`
+1. History on disk in `dscope` (done in the app)
 2. Function names for sampled stacks, a sampling schedule and bottleneck detection
 3. Adaptive sampling
 4. Controlled experiments, published with raw data

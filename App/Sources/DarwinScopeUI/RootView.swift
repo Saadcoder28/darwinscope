@@ -30,9 +30,11 @@ public struct RootView: View {
 
     private let model: MonitorModel
     private let origin: DataOrigin
+    private let launchProblem: String?
     @State private var section: Section? = .dashboard
 
-    public init(model: MonitorModel, origin: DataOrigin) {
+    public init(model: MonitorModel, origin: DataOrigin, launchProblem: String? = nil) {
+        self.launchProblem = launchProblem
         self.model = model
         self.origin = origin
     }
@@ -61,6 +63,12 @@ public struct RootView: View {
     @ViewBuilder private var notices: some View {
         if origin == .sample {
             Notice(symbol: "theatermasks", text: "Sample data. These numbers are invented, not measured from this Mac.")
+        }
+        if let launchProblem {
+            Notice(symbol: "exclamationmark.triangle", text: launchProblem)
+        }
+        if let problem = model.savedHistory?.problem {
+            Notice(symbol: "exclamationmark.triangle", text: "Could not save history: \(problem)")
         }
         if model.status == .ended {
             Notice(symbol: "exclamationmark.triangle", text: "Sampling stopped unexpectedly. Choose Resume to start again.")

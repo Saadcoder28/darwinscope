@@ -12,6 +12,8 @@ struct TimeSeriesChart: View {
     let format: (Double) -> String
     /// Narrow charts label only the start and end, because a third time would overlap.
     var isCompact = false
+    /// For series longer than a day, where a time alone is ambiguous.
+    var showsDates = false
     /// Extra tooltip text for the point with this id.
     var detail: (Int) -> String? = { _ in nil }
 
@@ -79,7 +81,7 @@ struct TimeSeriesChart: View {
             // Start, middle and end, each anchored inward so that no label leaves the plot.
             AxisMarks(values: timeTicks) { value in
                 AxisValueLabel(
-                    format: .dateTime.hour().minute().second(),
+                    format: timeFormat,
                     anchor: value.index == 0 ? .topLeading
                         : (value.index == value.count - 1 ? .topTrailing : .top)
                 )
@@ -89,6 +91,12 @@ struct TimeSeriesChart: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(name) over time")
         .accessibilityValue(summary)
+    }
+
+    private var timeFormat: Date.FormatStyle {
+        showsDates
+            ? .dateTime.month(.abbreviated).day().hour().minute()
+            : .dateTime.hour().minute().second()
     }
 
     private var ticks: [Double] {
@@ -110,7 +118,7 @@ struct TimeSeriesChart: View {
             if let detail = detail(point.id) {
                 Text(detail).font(.caption).foregroundStyle(Theme.secondaryInk)
             }
-            Text(point.x, format: .dateTime.hour().minute().second())
+            Text(point.x, format: timeFormat)
                 .font(.caption).foregroundStyle(Theme.secondaryInk)
         }
         .padding(8)
