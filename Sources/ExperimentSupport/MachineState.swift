@@ -51,7 +51,7 @@ public enum MachineState {
         return read("vm.swapusage", into: &usage) ? usage.xsu_used : nil
     }
 
-    private static func read<T>(_ name: String, into value: inout T) -> Bool {
+    private static func read<T: BitwiseCopyable>(_ name: String, into value: inout T) -> Bool {
         var size = MemoryLayout<T>.size
         return sysctlbyname(name, &value, &size, nil, 0) == 0 && size == MemoryLayout<T>.size
     }
