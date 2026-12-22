@@ -45,6 +45,16 @@ S1 to S4 and L1 never sleep, block or wait for input. The profiler counts sample
 
 **Matching samples to ground truth.** The timers include everything a timed function calls. A sample therefore counts for the nearest *timed* function on its stack, not simply for the innermost function. Samples with no timed function go into an "unattributed" class, which counts as error. Report its share. In a first check with a debug build, 5 of 10,000 stacks lacked the caller of the innermost function. That matters only when the innermost function is an untimed helper.
 
+**L1.** One run of the method at the middle budget, with the N tuned for S4, on seed 7001. One run can show a leak but not how results vary, and the report must say so. It makes no claim about error. Error, profiler CPU and disturbed seconds are reported for each 10-minute stretch, without a repeat.
+
+**C1.** 50 single-threaded processes that switch between a burst and a pause.
+
+- In a burst, a process computes without a break. In a pause, it sleeps.
+- Each process has its own mean burst length, drawn once from 0.2 s to 5 s, evenly on a log scale. Its mean pause is nine times as long, so it is active 10% of the time and about 5 processes are active at once. That number varies.
+- Burst and pause lengths are drawn from exponential distributions with those means. Each process starts in a burst with a probability of 10%.
+- Every process logs the start and end of each burst, and its own CPU time at both.
+- Three runs of 130 s on seeds 8001 to 8003, reading all 50 processes every 50 ms.
+
 ## 4. Policies
 
 | Policy | Role |
@@ -60,7 +70,7 @@ S1 to S4 and L1 never sleep, block or wait for input. The profiler counts sample
 - The counter trigger uses instructions per cycle only, with the same threshold in both policies that use it. The [algorithm document](related-work-and-algorithm.md), section 4, gives the reasons.
 - Tune on separate seeds. Each policy has one tuned value: the rate, or the target sample count. Never tune on evaluation seeds.
 - A published policy, from Sembrant et al. or Atys, is optional and added only if the core study is finished. Without it, the report must not claim to beat published methods.
-- C1 compares fixed rates of 50, 100 and 1000 ms with a square-root split, by offline replay.
+- C1 compares fixed intervals of 50, 100 and 1000 ms with a square-root split, by offline replay of the 50 ms readings. The split gets as many reads as the 100 ms policy and follows [`sim/allocation_sim.py`](sim/allocation_sim.py), with intervals between 50 ms and 5 s.
 
 ## 5. Metrics
 
@@ -72,6 +82,8 @@ S1 to S4 and L1 never sleep, block or wait for input. The profiler counts sample
 | Detection latency | Phase change to detection, median and p95 |
 | Missed and false detections | Per minute, and as a share of true changes |
 | Memory | Profiler physical footprint, median and peak |
+| Counter error (C1) | Mean absolute difference between a process's estimated CPU rate and its logged one, in 50 ms steps, averaged over time and processes. A policy's estimate for a step is the mean rate between the two reads around it |
+| Counter cost (H3) | CPU time to read the counters of every process the profiler may read, 10 times a second, over 60 s. Only the total cost and the number of processes are saved |
 
 **Matching detections to changes.** A true change counts as detected by the first detection within 2 s after it and before the next change. Otherwise it is missed. A further detection within 200 ms of another is a repeat, because one change can fall across two 50 ms windows. Every other detection is false. Report repeats separately, and report results by trigger (counters or stacks).
 
@@ -85,7 +97,7 @@ These thresholds are judgment calls, fixed in advance.
 | No serious harm | Error no more than 10% higher on S2 and S3 |
 | Profiler overhead | At most 2% of one core on S4 at the middle budget |
 | Target slowdown | At most 2% on S3 at the middle budget |
-| Sustained run | No upward memory trend over 60 minutes on L1 |
+| Sustained run | No upward memory trend over 60 minutes on L1: the median footprint of the last 10 minutes is at most 1 MB above that of minutes 5 to 15 |
 
 The 10% target is below the 12% to 21% gain in the first simulation, because real counters will be noisier and budgets cannot be tuned in advance. An error reduction of 10% is worth roughly 20% fewer samples, since error falls with the square root of the sample count.
 
