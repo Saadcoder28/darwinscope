@@ -12,9 +12,11 @@ import Testing
         var name: NSAppearance.Name { self == .light ? .aqua : .darkAqua }
     }
 
-    private func model(snapshots count: Int, scenario: MockTelemetrySource.Scenario = .cpuSpikes) -> MonitorModel {
+    private func model(snapshots count: Int, scenario: MockTelemetrySource.Scenario = .cpuSpikes,
+        policy: InspectionPolicy = .sampleData
+    ) -> MonitorModel {
         let source = MockTelemetrySource(scenario: scenario)
-        let model = MonitorModel(source: source)
+        let model = MonitorModel(source: source, inspectionPolicy: policy)
         var generator = source.makeGenerator(interval: .seconds(1))
         for second in 0..<count {
             model.receive(generator.next(date: Date(timeIntervalSince1970: 1_800_000_000 + Double(second))))
@@ -55,6 +57,21 @@ import Testing
 
     @Test func dashboardBeforeAnyData() throws {
         try render(DashboardView(model: model(snapshots: 0)), name: "dashboard-empty", appearance: .light)
+    }
+
+    @Test(arguments: Appearance.allCases) func processes(appearance: Appearance) throws {
+        let model = model(snapshots: 200)
+        model.selection = model.latest?.processes.first { $0.name == "swift-frontend" }?.identity
+        try render(ProcessesView(model: model), name: "processes", appearance: appearance)
+    }
+
+    @Test(arguments: ["Safari", "WindowServer"]) func inspectorWithoutPermission(name: String) throws {
+        let model = model(snapshots: 60, policy: .nothing)
+        model.selection = model.latest?.processes.first { $0.name == name }?.identity
+        try render(
+            ProcessInspectorView(model: model), name: "inspector-\(name)", appearance: .light,
+            size: CGSize(width: 340, height: 780)
+        )
     }
 
     @Test func dashboardUnderMemoryPressure() throws {

@@ -9,17 +9,19 @@ public enum DataOrigin: Sendable {
 
 public struct RootView: View {
     enum Section: String, CaseIterable, Identifiable {
-        case dashboard
+        case dashboard, processes
 
         var id: Self { self }
         var title: String {
             switch self {
             case .dashboard: "Dashboard"
+            case .processes: "Processes"
             }
         }
         var symbol: String {
             switch self {
             case .dashboard: "gauge.with.dots.needle.50percent"
+            case .processes: "list.bullet.rectangle"
             }
         }
     }
@@ -44,6 +46,7 @@ public struct RootView: View {
                 notices
                 switch section ?? .dashboard {
                 case .dashboard: DashboardView(model: model)
+                case .processes: ProcessesView(model: model)
                 }
             }
             .navigationTitle((section ?? .dashboard).title)
