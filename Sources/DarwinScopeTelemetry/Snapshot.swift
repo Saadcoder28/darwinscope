@@ -13,8 +13,11 @@ public struct TelemetrySnapshot: Sendable, Hashable, Codable, Identifiable {
     public var intervalNanoseconds: UInt64?
 
     /// Nil on the first snapshot (a load needs two readings) or when collection failed.
+    /// The kernel counts in 10 ms ticks, so this is refreshed at most every 250 ms and
+    /// repeats in between.
     public var cpu: CPUSample?
-    /// Nil when collection failed.
+    /// Nil when collection failed. The kernel limits how often it gives fresh answers, so this
+    /// is refreshed at most about once a second and repeats in between.
     public var memory: MemorySample?
     public var processes: [ProcessSample]
     /// Processes that appeared since the previous snapshot; empty on the first.
