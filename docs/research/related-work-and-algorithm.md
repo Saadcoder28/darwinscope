@@ -1,14 +1,14 @@
 # Related work and algorithm choice
 
-Status: draft 1, 2026-12-21. Workstream: research.
+Status: draft 2, 2026-12-21. Workstream: research.
 
 ## 1. Summary
 
-- **Adaptive sampling for monitoring is well studied.** DarwinScope must not claim to have invented it.
-- **Proposed contribution:** a scheduler that splits a fixed CPU budget across targets. It samples each one at a rate proportional to the square root of its variability divided by its sampling cost.
-- **Defensible claim today:** an application and measured evaluation of known allocation theory in a setting where I found no prior published evaluation. My search was one session of web searches, not a systematic review.
-- **Where to apply it:** thread and stack sampling, not process counters. First timings on the development Mac put a sweep of all readable counters at roughly 0.2 ms, too cheap to need a scheduler (section 7).
-- **Evidence so far:** a synthetic simulation only. It supports building the scheduler and shows two weaknesses (section 6). There are no macOS accuracy results yet.
+- **Main study: adaptive call-stack sampling.** Sample a thread's stacks quickly until its profile is precise enough, then slow down. Start again when cheap kernel counters show that its behavior changed.
+- **Secondary experiment: process counters.** They are so cheap to read that adaptive sampling should save almost nothing. A small experiment will test that.
+- **The idea is not new.** Sembrant et al. (2011) already lowered the sampling rate in stable program phases and raised it at changes, in software, on Linux (section 3). The defensible contribution is narrower: use only the coarse counters that macOS gives to ordinary processes as the trigger, aim for a stated profile precision, and measure the real cost and the missed changes on Apple Silicon.
+- **Targets** are only test programs and synthetic workloads built in this repository.
+- **Evidence so far:** synthetic simulations only. The method lowered error by 12% to 21% when most changes were visible in counters, and gave no gain when none were (section 6).
 
 ## 2. Existing macOS tools
 
@@ -33,96 +33,86 @@ I did not verify how Activity Monitor or `top` schedule their sampling. Measure 
 | [Yaseen et al. 2021](https://arxiv.org/abs/2110.05554) | Nyquist-Shannon analysis | Pick a rate to match signal bandwidth | Bursty CPU load is not band-limited |
 | CS-MON ([Huang thesis, 2015](https://core.ac.uk/download/190334391.pdf)) | Estimated sparsity | Compressive sampling | Recovery work happens at a separate station |
 | [Mertz and Nunes 2023](https://arxiv.org/pdf/2305.01039) | Application response time | Change trace sampling rate | Needs instrumented applications |
-| Atys ([Sun et al. 2025](https://arxiv.org/html/2506.15523v1)) | Shift in the hot-function distribution between windows | Multiply or divide stack-sampling frequency | Closest work for stacks. One target at a time |
+| Atys ([Sun et al. 2025](https://arxiv.org/html/2506.15523v1)) | Shift in the hot-function distribution between windows | Multiply or divide stack-sampling frequency | Close work for stacks. One target at a time |
 | Linux perf ([docs](https://docs.kernel.org/5.3/admin-guide/sysctl/kernel.html)) | Time spent handling samples | Lower the rate when a CPU limit is exceeded | Overhead-bounded, but does not weigh information gained |
 
-**Budget allocation across many sources** has been solved for web crawling. [Azar et al., PNAS 2018](https://www.erichorvitz.com/Crawl_1801519115.full.pdf) maximize freshness of many pages under a bandwidth limit. Their optimal rates involve a square root of importance times change rate, and can drop pages that change too fast. A [later paper](https://arxiv.org/html/2502.02430v3) adds noisy signals that a page changed. This is the nearest theoretical ancestor and must be cited.
+**Phase-aware profiling is the closest prior work.**
+
+- [Sherwood et al., ISCA 2003](https://cseweb.ucsd.edu/%7Ecalder/abstracts/ISCA-03-Phase.html) proposed a hardware design that classifies program phases from the share of instructions run in each code section.
+- [Nagpurkar et al., "Efficient Remote Profiling for Resource-Constrained Devices"](https://sites.cs.ucsb.edu/~ckrintz/papers/remprofTACO.pdf) used such a tracker to profile a representative piece of each new phase. They report 50% to 75% less overhead than periodic or random sampling on embedded workloads, assuming a perfect phase predictor.
+- [Sembrant et al., "Efficient Software-based Online Phase Classification"](https://scispace.com/pdf/efficient-software-based-online-phase-classification-3nh6u59hgy.pdf) (2011) is **the closest work I found**. It detects phases by sampling branches with Intel hardware counters. In stable phases it drops from 200 to as few as 25 samples per interval, and it returns to 200 at a change. It reports about 1.7% overhead.
+- [Zhuang et al., 2006](https://www.research.ibm.com/publications/accurate-efficient-and-adaptive-calling-context-profiling) adaptively suppressed redundant call-context profiling.
+
+What remains open here is whether counters available to an unprivileged macOS process detect changes well enough, at what real cost, and how much is lost when they miss one.
+
+**Budget allocation across many sources** has been solved for web crawling. [Azar et al., PNAS 2018](https://www.erichorvitz.com/Crawl_1801519115.full.pdf) maximize freshness of many pages under a bandwidth limit. A [later paper](https://arxiv.org/html/2502.02430v3) adds noisy signals that a page changed, which resembles using counters as a trigger.
 
 **Sampling accuracy.** [Mytkowicz et al., PLDI 2010](https://plv.colorado.edu/papers/profilers-pldi10.html) found that four Java profilers disagreed because they did not sample randomly. [Burchell et al. 2023](https://stefan-marr.de/downloads/mplr23-burchell-et-al-dont-trust-your-profiler.pdf) found disagreement persists between modern profilers. So stack sampling here must randomize its interval, and Instruments is a comparison, not ground truth.
 
 [Google-Wide Profiling](https://research.google/pubs/pub36575/) (Ren et al., 2010) is the standard reference for low-overhead continuous profiling.
 
-## 4. What makes this setting different
+## 4. The method
 
-1. **CPU counters are cumulative.** Two reads give the exact average over the gap, up to counter freshness. Slower sampling loses *when* work happened, not *how much*.
-2. **Many targets, one small budget.** A Mac runs hundreds of processes, most of them idle.
-3. **Unequal cost.** The kernel walks a target's threads on each read, so cost depends on the target.
-4. **Free hints.** Cumulative context switches and wakeups reveal activity inside a gap even when average CPU looks flat.
+**Name used in this repository:** counter-triggered, confidence-targeted sampling.
 
-## 5. The model
+For each target thread:
 
-Derived here for CPU counters, where it can be checked against exact answers. Section 7 extends it to stacks.
+1. **Sample fast** at the maximum rate after a start or a detected change.
+2. **Stop when precise enough.** After *n* independent samples, a function with true time share *p* has standard error √(p(1−p)/n). Once *n* reaches a target N, drop to a minimum rate.
+3. **Watch cheap counters** every 50 ms: instructions per cycle, CPU time and context switches. A clear shift discards the old samples and returns to step 1.
+4. **Check the stacks too.** The minimum-rate samples are tested against the stored profile, to catch changes that counters miss.
 
-For process *i*, let *f* be samples per second, *c* the CPU cost of one sample, *w* a user weight (higher for the inspected process), and *v* the variation rate: the sum of squared level changes per second.
+Other rules:
 
-Reconstruct CPU load as its average between samples. If load moves in steps that are rare relative to the gap, the time-averaged squared error is
+- Randomize the gaps between samples, to avoid aliasing with periodic work.
+- Skip the stack walk when a thread used no CPU, as samply does.
+- Enforce a hard CPU budget outside the policy.
 
-    E_i = v_i / (6 f_i)
+**Counter access.** Instructions and cycles are public per process, not per thread. The per-thread version is in a private header, so this study does not use it. A multithreaded target therefore gets one trigger for all its threads, which will blur changes. Test programs start single-threaded.
 
-A step of size *a* at fraction *u* of a gap leaves variance a²u(1−u), which averages a²/6 over uniform *u*. Brownian-style drift gives the same form.
+**Counter freshness.** Counters lagged by up to 10.7 ms on the development Mac, so a 50 ms window is close to the shortest sensible one.
 
-Minimize Σ wᵢEᵢ subject to Σ cᵢfᵢ ≤ B. With a Lagrange multiplier:
+## 5. Candidates for stack sampling
 
-    f_i = B · sqrt(w_i v_i / c_i) / Σ_j sqrt(w_j v_j c_j)
-
-This is the square-root rule familiar from Neyman allocation. It is not new mathematics.
-
-**Estimating v** from two adjacent averages m₁, m₂ over gaps d₁, d₂:
-
-    v̂ = 3 (m₂ − m₁)² / (d₁ + d₂)
-
-smoothed over about 10 s. A numerical check on one synthetic step process found:
-
-| Gap | Measured error / predicted | v̂ / true v |
+| Candidate | Decision | Reason |
 | --- | --- | --- |
-| 0.1 s | 1.02 | 0.96 |
-| 1 s | 0.94 | 0.89 |
-| 5 s | 0.81 | 0.55 |
+| Fixed rate, recent window | Baseline | Common practice |
+| Fixed rate, with change detection | **Main baseline** | Separates the gain from detection from the gain of adapting the rate |
+| Atys-style rate changes | Baseline if time allows | Closest recent software method |
+| Square-root budget split across threads | Dropped | Only 1% to 4% better in simulation |
+| Confidence target, stack test only | Ablation | Shows what the counters add |
+| **Confidence target with counter trigger** | **Selected** | Best overall in simulation |
 
-So the model weakens when several changes fall in one gap (this process averaged one change per 5 s), and slow sampling underestimates variation.
+The square-root split was the first draft's choice. It minimizes total error when targets differ a lot, but the spread of function profiles does not differ enough between threads to matter.
 
-**Required guards**
+## 6. Stack simulation
 
-- A minimum rate, so quiet processes are still checked.
-- A maximum rate set by measured counter freshness (check V6).
-- Subtract the noise floor from v̂, or stale counters will look like real variation.
-- One shared tick with sampling batched on it. A timer per process would add wakeups.
-- Charge measured cost, including the scheduler itself and process discovery.
+8 invented threads, 120 s, 30 seeds, about 50 samples per second per thread for every policy. Error is the L1 distance between the estimated and true function shares (0 to 2), averaged over time. Values are relative to a fixed rate with change detection, so lower is better. Brackets are 95% bootstrap intervals.
 
-## 6. Candidates compared
+| Policy | All changes visible in counters | 30% hidden | All hidden | One steady phase |
+| --- | --- | --- | --- | --- |
+| Fixed, 1 s window | 1.68 | 1.48 | 1.13 | 3.55 |
+| Fixed, with change detection | 1.00 | 1.00 | 1.00 | 1.00 |
+| Square-root split | 0.99 | 0.99 | 0.99 | 0.96 |
+| Confidence target, stack test only | 1.45 | 1.30 | 1.00 | 0.80 |
+| **Confidence target, counter trigger** | **0.79 (0.78–0.80)** | **0.88 (0.87–0.90)** | 1.01 (0.99–1.02) | 0.85 (0.82–0.87) |
 
-| Candidate | Strength | Weakness | Decision |
-| --- | --- | --- | --- |
-| Fixed rate | Simple, predictable | Spends equally on idle processes | Baseline |
-| AIMD (halve on change, else lengthen) | Simple, no model | Needs a hand-picked threshold, ignores cost | Baseline |
-| AdaM-style confidence | Published | No shared budget | Baseline, adapted |
-| Threshold likelihood (Volley) | Strong for alerts | Needs thresholds | Out of scope |
-| Nyquist | Principled for smooth signals | Poor fit for bursts | Rejected |
-| Compressive sampling | Few samples | Recovery cost on the same machine | Rejected |
-| Reinforcement learning | Flexible | Hard to explain, overhead, training data | Rejected |
-| **Square-root budget allocation** | Closed form, uses cost, explainable | Can miss hidden bursts | **Selected** |
+- **Change detection matters more than adapting the rate.** It accounts for most of the gain over a plain 1 s window.
+- **The gain vanishes if counters miss every change.** How often real changes are visible is therefore the key unknown.
+- **Without the counter trigger, the method can be worse than a fixed rate**, because it is sampling slowly when a change arrives.
 
-**Synthetic simulation.** 60 invented processes, 300 s, 20 seeds, identical budgets. Values are mean squared error relative to uniform fixed-rate sampling, lower is better, with 95% bootstrap intervals.
+Limits of this evidence:
 
-| Scenario | AIMD | Square-root | Oracle (knows true v) |
-| --- | --- | --- | --- |
-| Mixed variation | 0.54 (0.50–0.57) | **0.39 (0.36–0.44)** | 0.29 |
-| All processes alike | 1.23 (1.22–1.24) | 1.04 (1.02–1.05) | 0.88 |
-| Active set swaps halfway | 0.53 (0.49–0.57) | 0.49 (0.43–0.56) | 0.33 |
-| 40 ms bursts every 200 ms | 0.97 (0.95–0.98) | 0.87 (0.85–0.89) | 0.99 |
+- Signals are invented, with 5% counter noise. Each policy was tuned to spend the same budget in each scenario, which a real system cannot do in advance.
+- An earlier version had a faulty change test that reset too often when samples were few. I replaced the test and scored again on new seeds. In that version the selected method was 17% better, 7% better, 8% worse and 37% worse across the four columns.
+- Atys was not simulated faithfully, so no comparison with it is claimed.
+- Actual samples per second ranged from 48.7 to 51.6, so budgets match within about 3%.
 
-What this shows:
+Code: [`sim/stack_sim.py`](sim/stack_sim.py). Raw output: [`sim/results-stack-synthetic.csv`](sim/results-stack-synthetic.csv).
 
-- The gain depends on processes differing. When all are alike, the selected method is about 4% **worse** than uniform.
-- After a sudden change, its advantage over AIMD is not clear. The intervals overlap.
-- Fast periodic bursts defeat every policy here, including the oracle.
-- The signals and costs are invented, and neither the scheduler nor the fixed cost of each wakeup was charged. Both favor the adaptive methods. **Do not quote these as DarwinScope results.**
+## 7. Secondary experiment: process counters
 
-Code: [`sim/allocation_sim.py`](sim/allocation_sim.py). Raw output: [`sim/results-synthetic.csv`](sim/results-synthetic.csv).
-
-## 7. Where the method is worth applying
-
-**Probably not to process counters.** The engine workstream's timings on the development Mac (Apple M6, macOS 27.2.1, one run, normal use) are 64 µs to list 704 processes and a median of 0.29 µs per `proc_pid_rusage`. For 518 readable processes, a full sweep costs roughly 0.2 ms:
+Reading every readable process is already cheap. On the development Mac (Apple M6, macOS 27.2.1, one run, normal use), listing 704 processes took 64 µs and `proc_pid_rusage` had a median of 0.29 µs. For 518 readable processes that is roughly 0.2 ms per sweep:
 
 | Sweep rate | Estimated read cost, share of one core |
 | --- | --- |
@@ -130,33 +120,22 @@ Code: [`sim/allocation_sim.py`](sim/allocation_sim.py). Raw output: [`sim/result
 | 10 Hz | 0.2% |
 | 20 Hz | 0.4% |
 
-Faster than about 20 Hz is not useful either. The same run saw CPU counters lag by up to 10.7 ms, which is a large error over a 50 ms gap. So within the useful range, reading everything is already cheap, and choosing which processes to read saves little.
+Rates much above 20 Hz are of little use, because of counter freshness.
 
-**Remaining test.** Measure the fixed cost of a wakeup and the per-process cost of processing and storage. Adaptive counter sampling stays in scope only if per-process work is at least half of engine cost at 10 Hz. If wakeups dominate, the useful lever is to wake less often.
+**Expected result:** negative. An earlier synthetic study ([`sim/allocation_sim.py`](sim/allocation_sim.py), [results](sim/results-synthetic.csv)) found that a square-root split of a fixed budget cut squared error by about 60% when processes varied a lot, and raised it by 4% when they were alike. That saving is worthless if the full sweep costs almost nothing.
 
-**Better targets: thread inspection and stack sampling.** Each has a much higher unit cost:
-
-- A full thread listing scans the target's thread list once per thread.
-- A stack sample suspends a thread, so it also slows the target.
-
-The model carries over to stacks. Let process *i* use *u* cores, and let *p_k* be the share of its time in function *k*. With random sampling at rate *f* per thread, the variance of the estimated function times scales as
-
-    E_i ∝ u_i (1 − Σ_k p_k²) / f_i
-
-which again has the form *v / f*, with v_i = u_i (1 − Σ p_k²). The same square-root rule follows. In words: sample busy processes with spread-out profiles more, and idle or single-hotspot ones less. This is a derivation, not yet simulated or tested.
-
-**Recommendation:** fixed-rate counters, with the adaptive budget spent on threads and stacks. Permission limits it to processes the user builds or launches, so the "many targets" case becomes many threads across a few processes. Atys is then the closest prior work and must be a baseline.
+The experiment is kept small: compare fixed rates with the square-root split on one bursty workload, and report cost and error. The square-root rule follows from error proportional to *v / f* under a cost limit. It is known theory, close to [Azar et al., PNAS 2018](https://www.erichorvitz.com/Crawl_1801519115.full.pdf) on web crawling.
 
 ## 8. Research questions
 
-1. At equal profiler cost, does square-root allocation of stack samples reduce error in function times, against fixed-rate and Atys-style policies?
-2. Can cheap counters (CPU time, context switches, wakeups) steer the costly samples well? This is the part most likely to be specific to this project.
-3. How often does the profiler exceed its CPU budget, and under what load?
+1. At equal cost, does counter-triggered, confidence-targeted sampling give more accurate function profiles than fixed-rate sampling with the same change detection?
+2. What share of real profile changes is visible in unprivileged macOS counters, and how fast?
+3. Is adaptive sampling of process counters worth its complexity? Expected answer: no.
 
-If question 1 comes out negative, report it. The measured characterization of macOS counter cost and freshness (checks V1, V5, V6) would still be useful by itself.
+If question 1 comes out negative, report it. Question 2 is useful either way.
 
 ## 9. Before any novelty claim
 
-- Read the full Volley, FAST and L-SIP papers.
-- Search ACM DL and IEEE Xplore for budgeted per-process monitoring, and follow citations from Azar et al.
+- Read Sembrant et al. in full first, then follow its citations. Its rate policy may be the right published baseline.
+- Search ACM DL and IEEE Xplore for counter-triggered profiling. So far this rests on web searches only.
 - Record search terms and dates here.
