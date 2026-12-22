@@ -74,6 +74,29 @@ import Testing
         )
     }
 
+    @Test(arguments: HistoryView.Presentation.allCases)
+    func history(presentation: HistoryView.Presentation) throws {
+        // Longer than the buffer, with a pause, to cover trimming, downsampling and gaps.
+        let source = MockTelemetrySource(scenario: .memoryPressure)
+        let model = MonitorModel(source: source, history: TelemetryHistory(systemCapacity: 1500))
+        var generator = source.makeGenerator(interval: .seconds(1))
+        for second in 0..<1800 {
+            let snapshot = generator.next(date: Date(timeIntervalSince1970: 1_800_000_000 + Double(second)))
+            if !(900..<1100).contains(second) { model.receive(snapshot) }
+        }
+        #expect(model.history.system.count == 1500)
+        try render(
+            HistoryView(model: model, presentation: presentation),
+            name: "history-\(presentation.rawValue)", appearance: .light
+        )
+    }
+
+    @Test(arguments: Appearance.allCases) func wholeWindow(appearance: Appearance) throws {
+        try render(
+            RootView(model: model(snapshots: 60), origin: .sample), name: "window", appearance: appearance
+        )
+    }
+
     @Test func dashboardUnderMemoryPressure() throws {
         try render(
             DashboardView(model: model(snapshots: 120, scenario: .memoryPressure)),

@@ -41,6 +41,9 @@ affected.
 invented. `TimeSeriesChart` is the shared chart: one series, a crosshair on hover, gaps where
 nothing was measured.
 
+The History screen shows what is still in memory, as charts or as a table of every reading.
+Nothing is written to disk yet, so history ends when the app quits.
+
 Accessibility rules:
 
 - Every tile, meter and chart has a spoken label and value. Charts read out the latest, lowest
