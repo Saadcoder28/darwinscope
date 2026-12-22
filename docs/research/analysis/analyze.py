@@ -87,8 +87,10 @@ def true_shares(phase):
     return cpu / cpu.sum()
 
 
-def profile_error(run):
-    """Mean L1 distance over the measured windows, from the phase in force at each window's end."""
+def window_errors(run):
+    """End and L1 distance of every measured window, against the phase in force at its end.
+
+    The distance is NaN where the truth is unknown."""
     log = run["log"]
     n = len(log["functions"])
     column = {name: i for i, name in enumerate(log["functions"])}
@@ -106,14 +108,19 @@ def profile_error(run):
     in_force = np.searchsorted(begins, ends, side="right") - 1
     first = run["measuredFrom"]
     last = first + run["measuredSeconds"] * SECOND
-    errors, skipped = [], 0
-    for i in np.flatnonzero((ends > first) & (ends <= last)):
+    measured = np.flatnonzero((ends > first) & (ends <= last))
+    errors = np.full(len(measured), np.nan)
+    for j, i in enumerate(measured):
         truth = truths[in_force[i]] if in_force[i] >= 0 else None
-        if truth is None:
-            skipped += 1
-            continue
-        errors.append(np.abs(estimates[i] - np.append(truth, 0)).sum())
-    return (float(np.mean(errors)) if errors else float("nan")), skipped
+        if truth is not None:
+            errors[j] = np.abs(estimates[i] - np.append(truth, 0)).sum()
+    return ends[measured], errors
+
+
+def mean_known(values):
+    values = np.asarray(values, float)
+    known = values[~np.isnan(values)]
+    return float(known.mean()) if len(known) else float("nan")
 
 
 def match_detections(changes, detections, first, last):
@@ -172,7 +179,8 @@ def measure(run):
     if not run.get("configuration"):
         return row
 
-    row["error"], row["windows_without_truth"] = profile_error(run)
+    _, errors = window_errors(run)
+    row["error"], row["windows_without_truth"] = mean_known(errors), int(np.isnan(errors).sum())
     row["profiler_share"] = run["profilerShare"]
     samples = [s["function"] for w in run["windows"] for s in w["samples"]]
     row["samples"] = len(samples)
@@ -373,7 +381,6 @@ def criteria_rows(results, slowdown, runs_expected=10):
     known = s is not None and not np.isnan(s["median_slowdown"])
     add("Target slowdown on S3 at most 2%", known, known and s["median_slowdown"] <= 0.02,
         f"median {100 * s['median_slowdown']:.2f}% ({100 * s['ci_low']:.2f} to {100 * s['ci_high']:.2f})" if known else "")
-    add("Sustained run (L1)", False, False, "not part of this script yet")
     short = [c for c in both if c["pairs"] < runs_expected]
     if short:
         table[0]["detail"] += f". Fewer than {runs_expected} pairs, so this is not the planned test"
@@ -402,6 +409,161 @@ def comparison_rows(results):
     for i, (row, p) in enumerate(zip(others, holm([r["p"] for r in others]))):
         row["role"], row["p_holm"] = "H2" if i < 2 else "supporting", p
     return [r for r in primary + others if r["pairs"]]
+
+
+# The one-hour run (L1) ----------------------------------------------------------------------------
+
+def sustained_rows(run, stretch=600):
+    """Error, cost, disturbed seconds and memory in every 10 minutes of the run."""
+    first, table = run["measuredFrom"], []
+    ends, errors = window_errors(run)
+    windows = [w for w in run["windows"] if w["endUptimeNanoseconds"] > first]
+    window_ends = np.array([w["endUptimeNanoseconds"] for w in windows])
+    cpu = np.array([w["profilerNanoseconds"] for w in windows], float)
+    wall = np.array([w["durationNanoseconds"] for w in windows], float)
+    for start in range(0, run["measuredSeconds"], stretch):
+        low, high = first + start * SECOND, first + (start + stretch) * SECOND
+        inside = (window_ends > low) & (window_ends <= high)
+        table.append({
+            "minutes": f"{start // 60} to {(start + stretch) // 60}",
+            "error": mean_known(errors[(ends > low) & (ends <= high)]),
+            "profiler_cpu_percent": 100 * cpu[inside].sum() / wall[inside].sum() if inside.any() else float("nan"),
+            "disturbed_seconds": sum(x < 0.9 for x in run["targetShares"][start:start + stretch]),
+            "memory_median_mb": median_memory(run, start, start + stretch)})
+    return table
+
+
+def median_memory(run, start, stop):
+    first = run["measuredFrom"]
+    values = [r["footprintBytes"] for r in run["readings"]
+              if first + start * SECOND < r["uptimeNanoseconds"] <= first + stop * SECOND]
+    return float(np.median(values)) / 1e6 if values else float("nan")
+
+
+def memory_growth(run):
+    """Median memory of the last 10 minutes minus that of minutes 5 to 15, in MB."""
+    if run["measuredSeconds"] < 3600:
+        return float("nan")
+    return median_memory(run, run["measuredSeconds"] - 600, run["measuredSeconds"]) - median_memory(run, 300, 900)
+
+
+# Process counters (C1 and H3) ---------------------------------------------------------------------
+
+ROUND = 0.05                      # seconds between two readings of a process
+SPLIT_LIMITS = (1 / 5.0, 1 / ROUND)
+
+
+def read_bursts(directory, seed):
+    """Readings [rounds, processes] and the bursts each process logged."""
+    rounds = [json.loads(x) for x in (directory / f"C1-{seed}.reads.jsonl").read_text().splitlines()]
+    times = np.array([x["uptimeNanoseconds"] for x in rounds], float) / 1e9
+    cpu = np.array([x["cpuNanoseconds"] for x in rounds], float) / 1e9
+    events = defaultdict(list)
+    text = (directory / f"C1-{seed}.log").read_text()
+    for line in text[:text.rfind("\n") + 1].splitlines():
+        event, number, time, used = line.split()
+        if event != "process":
+            events[int(number)].append((event, int(time) / 1e9, int(used) / 1e9))
+    return times, cpu, events
+
+
+def true_cpu(events, end):
+    """CPU time over time as logged: corners of a line that rises in bursts and is flat in between.
+
+    A burst that was still going at the end is assumed to go on at the pace of the others."""
+    if not events:
+        return [0.0], [0.0]
+    done = [(b[1] - a[1], b[2] - a[2]) for a, b in itertools.pairwise(events) if a[0] == "burst"]
+    pace = sum(c for _, c in done) / sum(t for t, _ in done) if done else 1.0
+    x, y = [e[1] for e in events], [e[2] for e in events]
+    if events[-1][0] == "burst" and end > x[-1]:
+        x.append(end)
+        y.append(y[-1] + pace * (end - x[-2]))
+    return x, y
+
+
+def split_reads(times, cpu, reads_per_second):
+    """Which readings the square-root split would have taken: the rule of ../sim/allocation_sim.py,
+    with equal cost for every process. It sees only the readings it takes."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "sim"))
+    from allocation_sim import rate_for_budget
+    rounds, n = times.shape
+    cost, budget = np.ones(n), n * reads_per_second
+    taken = np.zeros((rounds, n), bool)
+    taken[0] = True
+    last = np.zeros(n, int)
+    before, length = np.full(n, np.nan), np.full(n, np.nan)
+    variation, credit = np.full(n, 0.05), np.zeros(n)
+    rate = rate_for_budget(np.ones(n), cost, budget, *SPLIT_LIMITS)
+    for k in range(1, rounds):
+        credit += rate * ROUND
+        due = np.flatnonzero((credit >= 1 - 1e-9) | ((k - last) * ROUND >= 1 / SPLIT_LIMITS[0]))
+        credit[due] = np.maximum(credit[due] - 1, 0) % 1
+        taken[k, due] = True
+        d = times[k, due] - times[last[due], due]
+        mean = (cpu[k, due] - cpu[last[due], due]) / d
+        known = ~np.isnan(before[due])
+        j = due[known]
+        seen = 3 * (mean[known] - before[j]) ** 2 / (d[known] + length[j])
+        variation[j] += (1 - np.exp(-d[known] / 10)) * (seen - variation[j])
+        before[due], length[due], last[due] = mean, d, k
+        if k % 20 == 0:
+            rate = rate_for_budget(np.sqrt(variation) + 1e-6, cost, budget, *SPLIT_LIMITS)
+    return taken
+
+
+def counter_error(times, cpu, events, taken, warm_up=10.0):
+    """Mean absolute error of the CPU rate in 50 ms steps, one core being 1."""
+    start, end = times[0].max() + warm_up, times[-1].min()
+    grid = np.arange(start, end, ROUND)
+    errors = []
+    for i in range(times.shape[1]):
+        # A policy that skipped the last round still needs an estimate up to the end.
+        use = taken[:, i].copy()
+        use[-1] = True
+        estimate = np.diff(np.interp(grid, times[use, i], cpu[use, i])) / ROUND
+        truth = np.diff(np.interp(grid, *true_cpu(events.get(i, []), end))) / ROUND
+        errors.append(np.abs(estimate - truth).mean())
+    return float(np.mean(errors))
+
+
+def counter_rows(directory):
+    table = []
+    for marker in sorted(directory.glob("C1-*.quiet.json")):
+        seed = int(marker.name.split("-")[1].split(".")[0])
+        times, cpu, events = read_bursts(directory, seed)
+        every = np.arange(len(times))[:, None]
+        policies = {f"every {round(1000 * ROUND * step)} ms": np.broadcast_to(every % step == 0, times.shape)
+                    for step in (1, 2, 20)}
+        policies["square-root split"] = split_reads(times, cpu, 1 / (2 * ROUND))
+        seconds = times[-1].min() - times[0].max()
+        errors = {name: counter_error(times, cpu, events, taken) for name, taken in policies.items()}
+        for name, taken in policies.items():
+            table.append({"seed": seed, "policy": name, "reads_per_process_per_s": taken[1:].sum() / times.shape[1] / seconds,
+                          "error": errors[name], "relative_to_100_ms": errors[name] / errors["every 100 ms"] - 1})
+    return table
+
+
+def secondary_report(data, out):
+    """L1, C1 and H3. Returns the criteria they decide and the text for the report."""
+    criteria, text = [], []
+    runs = read_stage(data / "sustained", True) if (data / "sustained").is_dir() else []
+    growth = memory_growth(runs[0]) if runs else float("nan")
+    known = not np.isnan(growth)
+    criteria.append({"criterion": "Sustained run (L1): memory grows by at most 1 MB", "result": verdict(known, known and growth <= 1),
+                     "detail": f"{growth:+.2f} MB, one run" if known else ""})
+    if runs:
+        text += ["## One-hour run (L1)\n", write_table(out, "sustained", sustained_rows(runs[0]))]
+    path = data / "counter-cost" / "cost.json"
+    cost = json.loads(path.read_text()) if path.exists() else None
+    share = cost["readingNanoseconds"] / cost["wallNanoseconds"] if cost else float("nan")
+    criteria.append({"criterion": "H3: reading all process counters at 10 Hz costs less than 0.5% of one core",
+                     "result": verdict(cost is not None, share < 0.005),
+                     "detail": f"{100 * share:.2f}% for {cost['processes']:.0f} processes, and "
+                               f"{100 * cost['listingNanoseconds'] / cost['wallNanoseconds']:.2f}% for listing them" if cost else ""})
+    if (data / "bursts").is_dir():
+        text += ["## Process counters (C1)\n", write_table(out, "counters", counter_rows(data / "bursts")) or "No data.\n"]
+    return criteria, text
 
 
 # Output -------------------------------------------------------------------------------------------
@@ -460,20 +622,22 @@ def draw_cost_curve(out, results):
     return drawn
 
 
-def report(out, runs, title):
+def report(out, runs, title, data=None):
     out.mkdir(parents=True, exist_ok=True)
     rows = [measure(run) for run in runs]
     results = Results(rows)
     slowdown = slowdown_rows(runs)
+    criteria, secondary = secondary_report(data, out) if data else ([], [])
     text = [f"# {title}\n", f"{len(runs)} runs, {sum(r['disturbed'] for r in rows)} of them disturbed.\n"]
     for heading, name, table in (
-        ("Success criteria", "criteria", criteria_rows(results, slowdown)),
+        ("Success criteria", "criteria", criteria_rows(results, slowdown) + criteria),
         ("Comparisons at the middle budget", "comparisons", comparison_rows(results)),
         ("Every condition", "conditions", summary_rows(results)),
         ("Changes visible in instructions per cycle", "visibility", visibility_rows(results)),
         ("Target slowdown", "slowdown", slowdown),
     ):
         text += [f"## {heading}\n", write_table(out, name, table) or "No data.\n"]
+    text += secondary
     plain = [{k: v for k, v in r.items() if k not in ("latencies", "ipc_shifts")} for r in rows if r["policy"]]
     write_table(out, "runs", plain)
     listed = [r["id"] for r in rows if r["disturbed"]]
@@ -498,7 +662,7 @@ def main():
         runs = [r for s in a.stages if (a.data / s).is_dir() for r in read_stage(a.data / s, first_attempts)]
         if not runs:
             sys.exit(f"No runs of {', '.join(a.stages)} in {a.data}")
-        report(a.out / name, runs, title)
+        report(a.out / name, runs, title, a.data)
     print((a.out / "main" / "results.md").read_text())
 
 

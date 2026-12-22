@@ -23,5 +23,11 @@ The output has two directories. `main` uses the repeat of every disturbed run, a
 | True shares | CPU time from the last total logged in each phase. Windows of a phase that ended before its first total are left out and counted |
 | Changes near the end | Changes in the last 2 s are left out, because their detection may come after the run |
 | Visible change | Instructions per cycle, over the whole phase, moved by more than 20% |
+| Memory growth (L1) | Difference of two medians from one run. A run shorter than an hour decides nothing |
+| Counter error (C1) | The first 10 s are left out. Every policy may use the last reading, so that each has an estimate up to the end |
+| Bursts cut off by the end (C1) | Assumed to go on at the average pace of that process's finished bursts |
+| Reads of the square-root split (C1) | Chosen only from the readings it takes itself, as in the simulation, with the same cost for every process |
 
-A run whose replay differs from the live run stops the analysis. The sustained run (L1) and the process-counter experiment (C1) are not covered yet.
+A run whose replay differs from the live run stops the analysis.
+
+The one-hour run (L1), the process-counter replay (C1) and the counter cost (H3) are read from `sustained/`, `bursts/` and `counter-cost/` if they exist. No such data from the Mac has been through the script yet, only invented data in the same format.

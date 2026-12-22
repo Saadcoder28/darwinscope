@@ -176,6 +176,100 @@ class WholeRun(unittest.TestCase):
         self.assertEqual([r["run"]["id"] for r in a.read_stage(self.root, True)], ["r"])
 
 
+class Sustained(unittest.TestCase):
+    def run_with_memory(self, last):
+        return {"measuredFrom": 0, "measuredSeconds": 3600, "readings": [
+            {"uptimeNanoseconds": t * S, "footprintBytes": 9_000_000 if t < 100 else 3_000_000 if t < 3000 else last}
+            for t in range(1, 3601)]}
+
+    def test_growth_ignores_the_first_minutes(self):
+        self.assertAlmostEqual(a.memory_growth(self.run_with_memory(3_000_000)), 0)
+        self.assertAlmostEqual(a.memory_growth(self.run_with_memory(5_500_000)), 2.5)
+
+    def test_a_short_trial_decides_nothing(self):
+        self.assertTrue(math.isnan(a.memory_growth({"measuredFrom": 0, "measuredSeconds": 420, "readings": []})))
+
+    def test_table_has_one_row_per_stretch(self):
+        with tempfile.TemporaryDirectory() as folder:
+            write_run(Path(folder), "x", "S4", a.METHOD, 50, 7, 0.1, cost=0.002)
+            run = a.read_run(Path(folder) / "x.json")
+        run["targetShares"] = [1.0] * 15 + [0.5] * 5
+        for window in run["windows"]:
+            window["profilerNanoseconds"] = window["durationNanoseconds"] // 100
+        rows = a.sustained_rows(run, stretch=10)
+        self.assertEqual([r["disturbed_seconds"] for r in rows], [0, 5])
+        self.assertAlmostEqual(rows[0]["error"], 0.1, places=6)
+        self.assertAlmostEqual(rows[1]["profiler_cpu_percent"], 1)
+
+
+class Counters(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        self.write(9101)
+
+    def write(self, seed, processes=50, seconds=130):
+        """Exact counters for bursty processes, as the methodology defines them."""
+        rng = np.random.default_rng(seed)
+        rounds = int(seconds / a.ROUND) + 1
+        at = 1000 + np.arange(rounds) * a.ROUND
+        lines, cpu = [], []
+        for i in range(processes):
+            mean = 0.2 * 25 ** rng.random()
+            lines.append(f"process {i} {100 + i} {mean * 1e9:.0f}")
+            t, used, active = 1000.0, 0.001, rng.random() < 0.1
+            x, y = [t], [used]
+            while t < at[-1]:
+                length = rng.exponential(mean * (1 if active else 9))
+                if active:
+                    lines.append(f"burst {i} {t * 1e9:.0f} {used * 1e9:.0f}")
+                    used += length
+                    if t + length < at[-1]:
+                        lines.append(f"pause {i} {(t + length) * 1e9:.0f} {used * 1e9:.0f}")
+                t += length
+                x.append(t)
+                y.append(used)
+                active = not active
+            cpu.append(np.interp(at, x, y))
+        cpu = np.array(cpu).T
+        (self.root / f"C1-{seed}.log").write_text("\n".join(lines) + "\n")
+        (self.root / f"C1-{seed}.reads.jsonl").write_text("\n".join(json.dumps(
+            {"uptimeNanoseconds": [int(t * 1e9)] * processes, "cpuNanoseconds": [int(c * 1e9) for c in row]})
+            for t, row in zip(at, cpu)) + "\n")
+        (self.root / f"C1-{seed}.quiet.json").write_text("[]")
+
+    def test_error_falls_with_more_reads_and_vanishes_at_every_round(self):
+        rows = {r["policy"]: r for r in a.counter_rows(self.root)}
+        self.assertLess(rows["every 50 ms"]["error"], 0.001)
+        self.assertLess(rows["every 100 ms"]["error"], rows["every 1000 ms"]["error"])
+        self.assertAlmostEqual(rows["every 100 ms"]["reads_per_process_per_s"], 10, delta=0.05)
+
+    def test_the_split_spends_what_the_100_ms_policy_spends(self):
+        rows = {r["policy"]: r for r in a.counter_rows(self.root)}
+        self.assertAlmostEqual(rows["square-root split"]["reads_per_process_per_s"], 10, delta=0.5)
+
+    def test_every_process_is_read_at_least_every_5_seconds(self):
+        times, cpu, _ = a.read_bursts(self.root, 9101)
+        taken = a.split_reads(times, cpu, 10)
+        for i in range(taken.shape[1]):
+            self.assertLessEqual(np.diff(np.flatnonzero(taken[:, i])).max(), 100)
+
+    def test_an_open_burst_goes_on_at_the_usual_pace(self):
+        events = [("burst", 1, 0.0), ("pause", 3, 1.0), ("burst", 5, 1.0)]
+        self.assertEqual(a.true_cpu(events, 9), ([1, 3, 5, 9], [0.0, 1.0, 1.0, 3.0]))
+
+    def test_h3_is_judged_by_reading_alone(self):
+        data = self.root / "data"
+        (data / "counter-cost").mkdir(parents=True)
+        for reading, expected in ((0.004, "met"), (0.036, "NOT MET")):
+            (data / "counter-cost" / "cost.json").write_text(json.dumps(
+                {"processes": 422, "wallNanoseconds": 60 * S, "readingNanoseconds": int(60 * S * reading),
+                 "listingNanoseconds": int(60 * S * 0.005)}))
+            criteria, _ = a.secondary_report(data, self.root)
+            self.assertEqual([r["result"] for r in criteria], ["not decided", expected])
+
+
 class WholeExperiment(unittest.TestCase):
     def analyze(self, **options):
         with tempfile.TemporaryDirectory() as folder:
