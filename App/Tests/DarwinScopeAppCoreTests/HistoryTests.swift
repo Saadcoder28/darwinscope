@@ -24,6 +24,15 @@ import Testing
         #expect(history.system.elements.map(\.segment) == [0, 0, 1, 2])
     }
 
+    @Test func sleepBreaksTheLine() {
+        // The sequence and the measured interval carry on as if no time had passed.
+        var all = snapshots(4)
+        for index in 2..<4 { all[index].date += 3600 }
+        var history = TelemetryHistory()
+        for snapshot in all { history.append(snapshot) }
+        #expect(history.system.elements.map(\.segment) == [0, 0, 1, 1])
+    }
+
     @Test func forgetsExitedProcessesUnlessKept() throws {
         let all = snapshots(21)
         let transient = try #require(all[10].started.first)
