@@ -1,0 +1,74 @@
+import Darwin
+
+/// A system call that failed, with the code it returned.
+struct SystemCallError: Error, CustomStringConvertible {
+    enum Code: Equatable {
+        case errno(Int32)
+        case mach(kern_return_t)
+    }
+
+    var call: String
+    var code: Code
+
+    var description: String {
+        switch code {
+        case .errno(let value): "\(call): \(String(cString: strerror(value)))"
+        case .mach(let value): "\(call): \(String(cString: mach_error_string(value)))"
+        }
+    }
+}
+
+enum Sysctl {
+    /// Reads a 4- or 8-byte integer.
+    static func integer(_ name: String) throws -> Int {
+        var value: Int64 = 0
+        var size = MemoryLayout<Int64>.size
+        guard sysctlbyname(name, &value, &size, nil, 0) == 0 else {
+            throw SystemCallError(call: "sysctl \(name)", code: .errno(errno))
+        }
+        // A 4-byte result fills only the low half on little-endian Apple Silicon.
+        return size == MemoryLayout<Int32>.size ? Int(Int32(truncatingIfNeeded: value)) : Int(value)
+    }
+
+    static func string(_ name: String) throws -> String {
+        var size = 0
+        guard sysctlbyname(name, nil, &size, nil, 0) == 0 else {
+            throw SystemCallError(call: "sysctl \(name)", code: .errno(errno))
+        }
+        var bytes = [UInt8](repeating: 0, count: size)
+        guard sysctlbyname(name, &bytes, &size, nil, 0) == 0 else {
+            throw SystemCallError(call: "sysctl \(name)", code: .errno(errno))
+        }
+        return String(decoding: bytes.prefix { $0 != 0 }, as: UTF8.self)
+    }
+}
+
+/// Converts Mach ticks, the unit of per-process CPU time, to nanoseconds. On Apple Silicon a
+/// tick is about 41.7 ns, so treating ticks as nanoseconds under-reports CPU use 41 times.
+struct MachTimebase: Sendable {
+    var numerator: UInt32
+    var denominator: UInt32
+
+    static let system: MachTimebase = {
+        var info = mach_timebase_info_data_t()
+        mach_timebase_info(&info)
+        return MachTimebase(numerator: info.numer, denominator: info.denom)
+    }()
+
+    func nanoseconds(ticks: UInt64) -> UInt64 {
+        // Full-width arithmetic: ticks * 125 overflows 64 bits for very large counters.
+        let product = ticks.multipliedFullWidth(by: UInt64(numerator))
+        let divisor = UInt64(denominator)
+        guard product.high < divisor else { return .max }
+        return divisor.dividingFullWidth(product).quotient
+    }
+}
+
+enum Clock {
+    /// Monotonic time that stops during system sleep.
+    static func uptimeNanoseconds() -> UInt64 { clock_gettime_nsec_np(CLOCK_UPTIME_RAW) }
+    static func threadCPUNanoseconds() -> UInt64 { clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) }
+}
+
+/// The host port. `mach_host_self()` adds a port reference on every call, so take it once.
+let hostPort: host_t = mach_host_self()
