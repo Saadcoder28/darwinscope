@@ -6,13 +6,13 @@ public enum Format {
 
     public static func bytes(_ value: UInt64?) -> String {
         guard let value else { return unavailable }
-        return Int64(clamping: value).formatted(.byteCount(style: .memory))
+        return Int64(clamping: value).formatted(.byteCount(style: .memory, spellsOutZero: false))
     }
 
     public static func bytesPerSecond(_ value: Double?) -> String {
         guard let value, value.isFinite, value >= 0 else { return unavailable }
         let whole = value >= Double(Int64.max) ? Int64.max : Int64(value)
-        return whole.formatted(.byteCount(style: .file)) + "/s"
+        return whole.formatted(.byteCount(style: .file, spellsOutZero: false)) + "/s"
     }
 
     /// 0.5 becomes "50.0%".
