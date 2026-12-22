@@ -33,7 +33,7 @@ let package = Package(
         .target(name: "DarwinScopeDiagnostics", dependencies: ["DarwinScopeTelemetry"]),
         .testTarget(name: "DarwinScopeDiagnosticsTests", dependencies: ["DarwinScopeDiagnostics"]),
         // Command-line front end, also used to compare the engine with ps and vm_stat.
-        .executableTarget(name: "dscope", dependencies: ["DarwinScopeEngine", "DarwinScopeDiagnostics"]),
+        .executableTarget(name: "dscope", dependencies: ["DarwinScopeEngine", "DarwinScopeDiagnostics", "DarwinScopeStore"]),
         // Checks kernel behaviour the engine relies on; prints evidence, asserts nothing.
         .executableTarget(name: "FeasibilityChecks"),
         // Measures what one stack sample costs the profiler and its target.

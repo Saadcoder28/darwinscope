@@ -1,16 +1,22 @@
 import DarwinScopeDiagnostics
 import DarwinScopeEngine
+import DarwinScopeStore
 import DarwinScopeTelemetry
 import Foundation
 
 let usage = """
-    usage: dscope [--interval ms] [--count n] [--top n] [--json]
+    usage: dscope [--interval ms] [--count n] [--top n] [--json] [--save file]
+           dscope --history file [--last minutes] [--top n]
            dscope --pid pid
 
       --interval ms  time between snapshots, 10 to 60000 (default 1000)
       --count n      snapshots to print (default: until interrupted)
       --top n        busiest processes to list (default 10)
       --json         one JSON object per snapshot
+      --save file    also record history in this file, including the names and paths of
+                     the 10 largest processes by CPU and the 10 largest by memory
+      --history file show recorded history and exit
+      --last minutes how far back to show (default 60)
       --pid pid      list the threads of one process and exit
     """
 
@@ -21,6 +27,7 @@ func fail(_ message: String) -> Never {
 
 var interval = 1000, count = Int.max, top = 10, json = false
 var pid: Int32?
+var savePath: String?, historyPath: String?, minutes = 60
 var arguments = CommandLine.arguments.dropFirst()
 while let option = arguments.popFirst() {
     func number(_ range: ClosedRange<Int>) -> Int {
@@ -29,17 +36,30 @@ while let option = arguments.popFirst() {
         }
         return value
     }
+    func path() -> String {
+        guard let text = arguments.popFirst(), !text.isEmpty, !text.hasPrefix("--") else { fail("\(option) needs a file") }
+        return text
+    }
     switch option {
     case "--interval": interval = number(10...60_000)
     case "--count": count = number(1...Int.max)
     case "--top": top = number(0...100_000)
     case "--json": json = true
+    case "--save": savePath = path()
+    case "--history": historyPath = path()
+    case "--last": minutes = number(1...43_200)
     case "--pid": pid = Int32(number(0...Int(Int32.max)))
     case "--help", "-h":
         print(usage)
         exit(0)
     default: fail("unknown option \(option)")
     }
+}
+
+func warn(_ message: String) { FileHandle.standardError.write(Data("dscope: \(message)\n".utf8)) }
+func stop(_ message: String) -> Never {
+    warn(message)
+    exit(1)
 }
 
 func megabytes(_ bytes: UInt64) -> String { String(format: "%.1f MB", Double(bytes) / 1_048_576) }
@@ -67,6 +87,15 @@ func describe(_ finding: Finding) -> String {
 // lose the last ones when the tool is interrupted.
 setlinebuf(stdout)
 
+if let historyPath {
+    do {
+        try await printHistory(path: historyPath, minutes: minutes, top: top)
+        exit(0)
+    } catch {
+        stop("cannot read \(historyPath): \(error)")
+    }
+}
+
 let source = LiveTelemetrySource()
 
 if let pid {
@@ -76,8 +105,7 @@ if let pid {
         break
     }
     guard let match else {
-        FileHandle.standardError.write(Data("dscope: no process \(pid)\n".utf8))
-        exit(1)
+        stop("no process \(pid)")
     }
     do {
         let detail = try await source.inspect(match)
@@ -86,17 +114,31 @@ if let pid {
             print("  \(String(thread.id, radix: 16))  \(thread.state)  priority \(thread.priority)  user \(milliseconds(thread.userTimeNanoseconds))  system \(milliseconds(thread.systemTimeNanoseconds))  \(thread.name ?? "")")
         }
     } catch {
-        FileHandle.standardError.write(Data("dscope: cannot inspect \(pid): \(error)\n".utf8))
-        exit(1)
+        stop("cannot inspect \(pid): \(error)")
     }
     exit(0)
+}
+
+let store: TelemetryStore?
+do {
+    store = try savePath.map { try TelemetryStore(url: URL(filePath: $0)) }
+} catch {
+    stop("cannot save to \(savePath ?? ""): \(error)")
 }
 
 let encoder = JSONEncoder()
 encoder.dateEncodingStrategy = .iso8601
 var printed = 0
 var detector = BottleneckDetector()
-for await snapshot in source.snapshots(configuration: SamplingConfiguration(interval: .milliseconds(interval))) {
+var saveProblem: String?
+let (snapshots, stopper) = interruptible(source.snapshots(configuration: SamplingConfiguration(interval: .milliseconds(interval))))
+for await snapshot in snapshots {
+    if let store {
+        var problem: String?
+        do { try await store.record(snapshot) } catch { problem = String(describing: error) }
+        if let problem, problem != saveProblem { warn("cannot save, will try again: \(problem)") }
+        saveProblem = problem
+    }
     if json {
         print(String(decoding: try encoder.encode(snapshot), as: UTF8.self))
     } else {
@@ -126,3 +168,5 @@ for await snapshot in source.snapshots(configuration: SamplingConfiguration(inte
     printed += 1
     if printed >= count { break }
 }
+stopper.cancel()
+do { try await store?.flush() } catch { stop("the last history could not be saved: \(error)") }
