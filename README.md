@@ -20,7 +20,8 @@ DarwinScope reads CPU, memory and process data directly from the Darwin kernel, 
 | SwiftUI dashboard, process list and session history | Built, on sample data only |
 | Live data in the app | Planned |
 | History saved to disk | Storage module built and tested, not yet used by the app or `dscope` |
-| Call-stack sampling and bottleneck detection | Planned |
+| Call-stack sampling | Raw stacks of this repository's own test programs, as a library. No function names yet |
+| Bottleneck detection | Planned |
 | Adaptive sampling | Designed and simulated, not implemented |
 
 ## Quick start
@@ -66,6 +67,9 @@ The engine and the app share only a small interface module, so each can be built
 | [`Sources/DarwinScopeTelemetry`](Sources/DarwinScopeTelemetry) | Snapshot types and the `TelemetrySource` protocol. Makes no system calls |
 | [`Sources/DarwinScopeEngine`](Sources/DarwinScopeEngine) | Collectors, scheduling and thread inspection |
 | [`Sources/DarwinScopeStore`](Sources/DarwinScopeStore) | Aggregated history in a local SQLite database |
+| [`Sources/CDarwinShim`](Sources/CDarwinShim) | C code for launching a test program and reading its stacks |
+| [`Sources/SyntheticWorkload`](Sources/SyntheticWorkload) | Test program with a known split of CPU time |
+| [`Sources/StackBenchmark`](Sources/StackBenchmark) | Measures the cost of a stack sample |
 | [`Sources/dscope`](Sources/dscope) | Command-line tool |
 | [`Sources/StoreBenchmark`](Sources/StoreBenchmark) | Measures the cost of recording, storing and reading history |
 | [`Sources/FeasibilityChecks`](Sources/FeasibilityChecks) | Records the kernel behavior that the engine relies on |
@@ -109,7 +113,7 @@ GitHub Actions builds and tests the engine on macOS 26 for pull requests that ch
 
 - Everything stays on the Mac. There is no network code.
 - DarwinScope does not need root, private entitlements or changes to System Integrity Protection.
-- Planned stack sampling will accept only test programs built in this repository.
+- Stack sampling accepts only test programs from this repository that DarwinScope launched itself. Each one hands over access to itself, so other processes stay out of reach and no administrator approval is needed.
 
 ## Known limitations
 

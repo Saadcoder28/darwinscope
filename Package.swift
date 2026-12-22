@@ -14,17 +14,23 @@ let package = Package(
         // build against it and supply its own mock source.
         .target(name: "DarwinScopeTelemetry"),
         // Everything that talks to the kernel.
-        .target(name: "DarwinScopeEngine", dependencies: ["DarwinScopeTelemetry"]),
+        .target(name: "DarwinScopeEngine", dependencies: ["DarwinScopeTelemetry", "CDarwinShim"]),
+        // C code for what Swift cannot do safely, such as working while a thread is suspended.
+        .target(name: "CDarwinShim"),
+        // Test program for the stack sampler, with functions that use known shares of CPU time.
+        .executableTarget(name: "SyntheticWorkload", dependencies: ["CDarwinShim"]),
         // Aggregated history in SQLite. Works with snapshots from any source.
         .target(name: "DarwinScopeStore", dependencies: ["DarwinScopeTelemetry"]),
         // Command-line front end, also used to compare the engine with ps and vm_stat.
         .executableTarget(name: "dscope", dependencies: ["DarwinScopeEngine"]),
         // Checks kernel behaviour the engine relies on; prints evidence, asserts nothing.
         .executableTarget(name: "FeasibilityChecks"),
+        // Measures what one stack sample costs the profiler and its target.
+        .executableTarget(name: "StackBenchmark", dependencies: ["DarwinScopeEngine", "SyntheticWorkload"]),
+        .testTarget(name: "DarwinScopeTelemetryTests", dependencies: ["DarwinScopeTelemetry"]),
+        .testTarget(name: "DarwinScopeEngineTests", dependencies: ["DarwinScopeEngine", "SyntheticWorkload"]),
         // Measures what history costs to record, store and read, with synthetic snapshots.
         .executableTarget(name: "StoreBenchmark", dependencies: ["DarwinScopeStore"]),
-        .testTarget(name: "DarwinScopeTelemetryTests", dependencies: ["DarwinScopeTelemetry"]),
         .testTarget(name: "DarwinScopeStoreTests", dependencies: ["DarwinScopeStore"]),
-        .testTarget(name: "DarwinScopeEngineTests", dependencies: ["DarwinScopeEngine"]),
     ]
 )
