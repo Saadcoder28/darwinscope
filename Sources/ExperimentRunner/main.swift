@@ -13,6 +13,11 @@ usage:
       trial also takes [--seconds <n>] [--no-wait].
   ExperimentRunner choose <data directory> <tuned file> [--round <0 to 3>]
       Chooses target sample counts, corrected with the results of that verify round.
+  ExperimentRunner bursts <data directory> [--seconds <n>] [--no-wait]
+      Workload C1: 50 bursty processes of ours, read every 50 ms, on seeds 8001 to 8003.
+      With --seconds it is a trial, on seed 9101.
+  ExperimentRunner counter-cost <data directory> [--seconds <n>] [--no-wait]
+      What reading the counters of all processes 10 times a second costs. Saves totals only.
 
 stages: \(Stage.allCases.map(\.rawValue).joined(separator: ", "))
 """
@@ -100,17 +105,62 @@ func machineDescription() -> [String: String] {
     return facts
 }
 
+/// What every session that produces results has to meet.
+func requireCommittedRelease(_ machine: [String: String]) {
+    guard machine["build"] == "release" else { fail("Build with -c release.") }
+    guard machine["uncommittedChanges"] == "no", machine["commit"] != "" else {
+        fail("Commit everything first, tuned values included, so that the results can be traced to the code.")
+    }
+}
+
+/// Makes the directory for a stage and notes the machine there. Returns it with the current time.
+func startSession(_ name: String, in data: String, _ machine: [String: String]) throws -> (directory: URL, time: String) {
+    let directory = URL(filePath: data).appending(path: name)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    let time = "\(Int(Date().timeIntervalSince1970))"
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+    try encoder.encode(machine).write(to: directory.appending(path: "session-\(time).json"))
+    return (directory, time)
+}
+
+func runCounters(_ options: Options) throws {
+    guard options.positional.count == 2 else { fail(usage) }
+    let isTrial = options.seconds != nil || !options.waits, machine = machineDescription()
+    if !isTrial { requireCommittedRelease(machine) }
+    let name = options.positional[0], directory = try startSession(isTrial ? "\(name)-trial" : name, in: options.positional[1], machine).directory
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+    func wait() throws -> [Double] { options.waits ? try QuietCheck.wait() : [] }
+
+    if name == "counter-cost" {
+        let readings = try wait(), cost = try CounterExperiment.measureCost(seconds: Double(options.seconds ?? 60))
+        try encoder.encode(cost).write(to: directory.appending(path: "cost.json"))
+        try encoder.encode(readings).write(to: directory.appending(path: "quiet.json"))
+        print(String(format: "%.0f processes: reading %.3f%% of a core, listing them once a second %.3f%%",
+                     cost.processes, 100 * cost.readingShare, 100 * cost.listingShare))
+        return
+    }
+    for seed in isTrial ? 9101...9101 : 8001...8003 {
+        let marker = directory.appending(path: "C1-\(seed).quiet.json")
+        // Written last, so a run with this file is complete.
+        if FileManager.default.fileExists(atPath: marker.path(percentEncoded: false)) { continue }
+        let readings = try wait()
+        try CounterExperiment.readBursts(
+            seed: seed, seconds: Double(options.seconds ?? 130),
+            programs: Bundle.main.executableURL!.deletingLastPathComponent(), directory: directory
+        )
+        try encoder.encode(readings).write(to: marker)
+        print("C1 seed \(seed): done")
+    }
+}
+
 func runStage(_ stage: Stage, _ options: Options) throws {
     guard options.positional.count == 2 else { fail(usage) }
     guard stage == .trial || (options.seconds == nil && options.waits) else { fail("--seconds and --no-wait are for trial only") }
     guard stage != .verify || (1...3).contains(options.round) else { fail("verify needs --round 1, 2 or 3") }
     let machine = machineDescription()
-    if stage != .trial {
-        guard machine["build"] == "release" else { fail("Build with -c release.") }
-        guard machine["uncommittedChanges"] == "no", machine["commit"] != "" else {
-            fail("Commit everything first, tuned values included, so that the results can be traced to the code.")
-        }
-    }
+    if stage != .trial { requireCommittedRelease(machine) }
     var tuned: TunedTargets = [:]
     if let file = options.tuned { tuned = try JSONDecoder().decode(TunedTargets.self, from: Data(contentsOf: file)) }
     var runs = stage.runs
@@ -128,13 +178,7 @@ func runStage(_ stage: Stage, _ options: Options) throws {
     }
 
     let name = stage == .verify ? "verify-\(options.round)" : stage.rawValue
-    let directory = URL(filePath: options.positional[1]).appending(path: name)
-    let manager = FileManager.default
-    try manager.createDirectory(at: directory, withIntermediateDirectories: true)
-    let now = "\(Int(Date().timeIntervalSince1970))"
-    let encoder = JSONEncoder()
-    encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-    try encoder.encode(machine).write(to: directory.appending(path: "session-\(now).json"))
+    let manager = FileManager.default, (directory, now) = try startSession(name, in: options.positional[1], machine)
     // Only for as long as this program runs. The display may still turn off.
     let activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleSystemSleepDisabled], reason: "Experiment")
     defer { ProcessInfo.processInfo.endActivity(activity) }
@@ -151,7 +195,7 @@ func runStage(_ stage: Stage, _ options: Options) throws {
         }
         let order = Order(
             run: run, configuration: run.condition.configuration(tuned), warmUp: options.seconds == nil ? 10 : 1,
-            seconds: options.seconds ?? 120, quietReadings: options.waits ? try QuietCheck.wait() : [], directory: directory
+            seconds: options.seconds ?? stage.measuredSeconds, quietReadings: options.waits ? try QuietCheck.wait() : [], directory: directory
         )
         // A process of its own, so that every run starts with the same memory use.
         let child = Process()
@@ -170,7 +214,7 @@ func runStage(_ stage: Stage, _ options: Options) throws {
     print("\(name): \(runs.count) runs")
     for block in Set(runs.map(\.block)).sorted() {
         let disturbed = try runs.filter { $0.block == block }.filter { try perform($0).isDisturbed }
-        for run in disturbed { _ = try perform(run.repeated) }
+        for run in disturbed where stage.repeatsDisturbedRuns { _ = try perform(run.repeated) }
     }
     print("\(name): finished")
 }
@@ -203,11 +247,12 @@ do {
     case "plan":
         let stage = stage(options.positional.dropFirst().first), runs = stage.runs
         for run in runs { print("\(run.id)  seed \(run.seed)") }
-        // 30 s of quiet, 130 s of sampling, and a few seconds to save and replay.
-        print(String(format: "%d runs, about %.1f hours if the Mac stays quiet", runs.count, Double(runs.count) * 163 / 3600))
+        // 30 s of quiet, 10 s of warm-up, and a few seconds to save and replay.
+        print(String(format: "%d runs, about %.1f hours if the Mac stays quiet", runs.count, Double(runs.count * (stage.measuredSeconds + 43)) / 3600))
     case "run":
         options.positional.removeFirst()
         try runStage(stage(options.positional.first), options)
+    case "bursts", "counter-cost": try runCounters(options)
     case "choose": try choose(options)
     case "one":
         guard options.positional.count == 2 else { fail(usage) }

@@ -47,6 +47,8 @@ public struct RunFiles: Sendable {
     var record: URL { directory.appending(path: "\(id).json") }
     var windows: URL { directory.appending(path: "\(id).windows.jsonl") }
     var estimates: URL { directory.appending(path: "\(id).estimates.jsonl") }
+    /// Only there during a run. Its contents end up in the record.
+    var readings: URL { directory.appending(path: "\(id).readings.jsonl") }
     var log: URL { directory.appending(path: "\(id).log") }
 
     public func readRecord() throws -> RunRecord {
@@ -56,7 +58,11 @@ public struct RunFiles: Sendable {
     }
 
     public func readWindows() throws -> [ProfileWindow] {
-        try Data(contentsOf: windows).split(separator: UInt8(ascii: "\n")).map { try JSONDecoder().decode(ProfileWindow.self, from: $0) }
+        try Self.readLines(windows)
+    }
+
+    static func readLines<Value: Decodable>(_ url: URL) throws -> [Value] {
+        try Data(contentsOf: url).split(separator: UInt8(ascii: "\n")).map { try JSONDecoder().decode(Value.self, from: $0) }
     }
 
     func write(_ value: RunRecord) throws {
@@ -75,21 +81,22 @@ public struct RunFiles: Sendable {
     }
 }
 
-/// Saves windows as they come, so that memory use stays level and a crash loses little.
-private final class WindowWriter: @unchecked Sendable {
+/// Saves values as they come, one JSON object per line, so that memory use stays level and a crash
+/// loses little.
+final class LineWriter<Value: Encodable & Sendable>: @unchecked Sendable {
     // The queue protects both.
     private let handle: FileHandle
     private var failure: (any Error)?
-    private let queue = DispatchQueue(label: "windows", qos: .utility)
+    private let queue = DispatchQueue(label: "lines", qos: .utility, autoreleaseFrequency: .workItem)
 
     init(_ url: URL) throws {
         try Data().write(to: url)
         handle = try FileHandle(forWritingTo: url)
     }
 
-    func append(_ window: ProfileWindow) {
+    func append(_ value: Value) {
         queue.async { [self] in
-            do { try handle.write(contentsOf: JSONEncoder().encode(window) + [UInt8(ascii: "\n")]) } catch { failure = failure ?? error }
+            do { try handle.write(contentsOf: JSONEncoder().encode(value) + [UInt8(ascii: "\n")]) } catch { failure = failure ?? error }
         }
     }
 
@@ -111,11 +118,11 @@ public enum Experiment {
     ) throws {
         let startedAt = Date(), workload = run.condition.workload
         let target = try StackTarget(launching: workload.program, arguments: workload.arguments(seed: run.seed), in: programs)
-        let output = WorkloadOutput(target.output), monitor = Monitor()
+        let output = try WorkloadOutput(target.output, copyingTo: files.log), monitor = try Monitor(files.readings)
         let start = clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
         var functions = ["?"], points: [Disturbance.Point] = []
         if let configuration {
-            let writer = try WindowWriter(files.windows)
+            let writer = try LineWriter<ProfileWindow>(files.windows)
             let profiler = try StackProfiler(target, policy: configuration, functions: Set(output.log.functions))
             try profiler.run(for: .seconds(warmUp + seconds)) { writer.append($0) }
             functions = profiler.functions
@@ -128,10 +135,10 @@ public enum Experiment {
                 points.append(.init(uptimeNanoseconds: clock_gettime_nsec_np(CLOCK_UPTIME_RAW), cpuNanoseconds: cpu))
             }
         }
-        let readings = monitor.stop()
+        try monitor.stop()
         kill(target.pid, SIGKILL)
-        _ = output.finish()
-        try Data(output.text.utf8).write(to: files.log)
+        try output.finishFile()
+        let readings: [Monitor.Reading] = try RunFiles.readLines(files.readings)
 
         let measuredFrom = start + UInt64(warmUp) * 1_000_000_000
         var replayMatches: Bool?, profilerShare: Double?
@@ -151,5 +158,6 @@ public enum Experiment {
             isDisturbed: Disturbance.isDisturbed(shares: shares, thermallyNominal: readings.allSatisfy(\.isThermallyNominal)),
             replayMatches: replayMatches
         ))
+        try FileManager.default.removeItem(at: files.readings)
     }
 }

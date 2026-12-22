@@ -75,6 +75,7 @@ The app's views and state depend only on a small shared interface, not on the en
 | [`Sources/WorkloadSupport`](Sources/WorkloadSupport) | Runs seeded phases of work and logs the true time in each function |
 | [`Sources/PhaseWorkload`](Sources/PhaseWorkload) | Experiment workloads S1 to S3, with changes that the counters show, changes that they miss, and none |
 | [`Sources/AlgorithmWorkload`](Sources/AlgorithmWorkload) | Experiment workload S4, a Swift program that sorts, compresses and hashes |
+| [`Sources/BurstWorkload`](Sources/BurstWorkload) | One process of experiment workload C1, which computes in bursts and sleeps in between |
 | [`Sources/StoreBenchmark`](Sources/StoreBenchmark) | Measures the cost of recording, storing and reading history |
 | [`Sources/StackBenchmark`](Sources/StackBenchmark) | Measures the cost of a stack sample |
 | [`Sources/ExperimentSupport`](Sources/ExperimentSupport) | Plan, conditions and data of the sampling experiments |

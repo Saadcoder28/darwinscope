@@ -67,28 +67,55 @@ extension WorkloadLog.Phase {
 }
 
 /// Reads a workload's output on its own thread, so that the workload never waits for a full pipe.
+/// With a file, only the first lines stay in memory.
 public final class WorkloadOutput: @unchecked Sendable {
     private let lock = NSLock()
     private let done = DispatchSemaphore(value: 0)
     // Protected by the lock.
     private var data: Data
+    private var failure: (any Error)?
 
     /// Waits for the first lines, which name the functions.
-    public init(_ handle: FileHandle) {
+    public convenience init(_ handle: FileHandle) { self.init(handle, file: nil) }
+
+    /// - Parameter copy: where everything goes as it arrives.
+    public convenience init(_ handle: FileHandle, copyingTo copy: URL) throws {
+        try Data().write(to: copy)
+        self.init(handle, file: try FileHandle(forWritingTo: copy))
+    }
+
+    private init(_ handle: FileHandle, file: FileHandle?) {
         data = handle.availableData
         Thread.detachNewThread { [self] in
-            while case let more = handle.availableData, !more.isEmpty { lock.withLock { data += more } }
+            do {
+                try file?.write(contentsOf: data)
+                // A pool for each turn, or the buffers would pile up until the thread ends.
+                while try autoreleasepool(invoking: {
+                    let more = handle.availableData
+                    if let file { try file.write(contentsOf: more) } else { lock.withLock { data += more } }
+                    return !more.isEmpty
+                }) {}
+                try file?.close()
+            } catch {
+                lock.withLock { failure = error }
+            }
             done.signal()
         }
     }
 
-    /// What has been logged so far.
+    /// What has been logged so far, or the first lines when the rest goes to a file.
     public var log: WorkloadLog { WorkloadLog(text) }
-    public var text: String { lock.withLock { String(decoding: data, as: UTF8.self) } }
+    private var text: String { lock.withLock { String(decoding: data, as: UTF8.self) } }
 
     /// The whole log. Waits for the workload to exit, so end it first. Call this only once.
     public func finish() -> WorkloadLog {
         done.wait()
         return log
+    }
+
+    /// Waits until the file is complete. The workload has to end first. Call this only once.
+    public func finishFile() throws {
+        done.wait()
+        if let failure = lock.withLock({ failure }) { throw failure }
     }
 }

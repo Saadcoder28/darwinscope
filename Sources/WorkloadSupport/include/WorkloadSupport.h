@@ -1,6 +1,8 @@
 #ifndef WORKLOADSUPPORT_H
 #define WORKLOADSUPPORT_H
 
+#include "WorkloadRandom.h"
+
 #include <stdbool.h>
 #include <stdint.h>
 
