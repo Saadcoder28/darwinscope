@@ -32,7 +32,7 @@ Owner B is the engine workstream, C is the app workstream.
 | `DarwinScopeTelemetry` | `Sendable` value types and the `TelemetrySource` protocol. Exists in PR 1 | Nothing | B |
 | `Collectors` | One type per source. Converts raw data to model types | Shim, telemetry types | B |
 | `SamplingEngine` | Schedule, collect, timestamp, publish | Collectors, telemetry types | B |
-| `SamplingPolicies` | Fixed, AIMD, AdaM-style, square-root. Pure functions | Telemetry types | B |
+| `SamplingPolicies` | Fixed rate, and confidence-targeted with counter trigger. Pure functions | Telemetry types | B |
 | `TelemetryStore` | Ring buffers, rollups, SQLite | Telemetry types | B |
 | `Diagnostics` | Bottleneck rules over stored data | Telemetry types | B |
 | `App` | UI and mock source | `DarwinScopeTelemetry` only | C |
@@ -116,6 +116,8 @@ The policy receives (1). The UI shows (2), including the cost of drawing. The ef
 
 ## 8. Privacy and security
 
+- **Stack sampling accepts only targets that the profiler launched itself**, from a list of this repository's test programs. The check sits in the collector, next to `task_for_pid`, so no caller can skip it. It compares the full process identity, not just the pid.
+- Process counters contain no memory contents. Experiments still record test processes only.
 - Process names, paths and activity are personal data. Keep everything on the Mac, with no network code.
 - Do not collect command-line arguments by default. They can contain secrets.
 - Create the database with owner-only permissions, and offer "delete history".
@@ -133,6 +135,7 @@ The policy receives (1). The UI shows (2), including the cost of drawing. The ef
 | 5 | `ProcessMetricsResult` enum | Optional or zero | Restricted data must stay visible as such |
 | 6 | Direct SQLite | A wrapper package | No dependency, small API surface |
 | 7 | IOReport left out | Include power detail | Private and reported broken on macOS 27 |
+| 8 | Stack targets limited to our own test programs | Any process the system allows | Owner's rule, and keeps personal data out of reach |
 
 ## 10. Integration milestones
 
@@ -143,7 +146,7 @@ The policy receives (1). The UI shows (2), including the cost of drawing. The ef
 | I3 | Fixed-rate engine behind `TelemetrySource` | C moves to live data |
 | I4 | Trace recording and replay | Experiments |
 | I5 | Fixed cost per wakeup and per-process processing cost measured | M5 scope, see the [algorithm document](research/related-work-and-algorithm.md), section 7 |
-| I6 | Stack sampling of permitted processes, then adaptive policies | M5, M6 |
+| I6 | Stack sampling of our own test programs, then the adaptive policy | M5, M6 |
 
 ## 11. Open questions
 
