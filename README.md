@@ -132,3 +132,4 @@ GitHub Actions builds and tests the engine and the app on macOS 26 for pull requ
 2. Function names for sampled stacks, a sampling schedule and bottleneck detection
 3. Adaptive sampling
 4. Controlled experiments, published with raw data
+5. Later: [hardware diagnostics and automated system validation](docs/roadmap.md)
