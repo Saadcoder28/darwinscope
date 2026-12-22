@@ -25,7 +25,11 @@ import Testing
         #expect(windows.first?.rate == 1000)
         #expect(windows.last?.rate == 10)
         #expect(windows.suffix(10).reduce(0) { $0 + $1.samples.count } < 25)
-        #expect(windows.allSatisfy { $0.instructions > 0 && $0.cycles > 0 && $0.profilerNanoseconds > 0 })
+        #expect(windows.allSatisfy { $0.profilerNanoseconds > 0 })
+        // Virtual machines, such as GitHub's runners, do not count instructions or cycles.
+        if try Sysctl.integer("kern.hv_vmm_present") == 0 {
+            #expect(windows.allSatisfy { $0.instructions > 0 && $0.cycles > 0 })
+        }
         #expect(windows.allSatisfy { $0.durationNanoseconds >= SamplingPolicy.windowNanoseconds })
         // Every sample belongs to its own window.
         for window in windows {
