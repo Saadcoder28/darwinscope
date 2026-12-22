@@ -22,6 +22,8 @@ let package = Package(
         .executableTarget(name: "dscope", dependencies: ["DarwinScopeEngine"]),
         // Checks kernel behaviour the engine relies on; prints evidence, asserts nothing.
         .executableTarget(name: "FeasibilityChecks"),
+        // Measures what one stack sample costs the profiler and its target.
+        .executableTarget(name: "StackBenchmark", dependencies: ["DarwinScopeEngine", "SyntheticWorkload"]),
         .testTarget(name: "DarwinScopeTelemetryTests", dependencies: ["DarwinScopeTelemetry"]),
         .testTarget(name: "DarwinScopeEngineTests", dependencies: ["DarwinScopeEngine", "SyntheticWorkload"]),
     ]
