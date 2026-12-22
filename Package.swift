@@ -35,6 +35,8 @@ let package = Package(
         .executableTarget(name: "StackBenchmark", dependencies: ["DarwinScopeEngine", "SyntheticWorkload"]),
         // Reads what the workloads log about themselves.
         .target(name: "ExperimentSupport", dependencies: ["DarwinScopeEngine"]),
+        // Whether sampling disturbs the counters that the adaptive policy reacts to.
+        .executableTarget(name: "CounterCheck", dependencies: ["DarwinScopeEngine", "ExperimentSupport", "SamplingPolicies", "PhaseWorkload", "AlgorithmWorkload"]),
         .testTarget(name: "SamplingPoliciesTests", dependencies: ["SamplingPolicies"]),
         .testTarget(name: "DarwinScopeTelemetryTests", dependencies: ["DarwinScopeTelemetry"]),
         .testTarget(name: "DarwinScopeEngineTests", dependencies: ["DarwinScopeEngine", "ExperimentSupport", "SyntheticWorkload", "PhaseWorkload", "AlgorithmWorkload", "SamplingPolicies"]),
