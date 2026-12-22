@@ -59,6 +59,12 @@ Sample data is never saved. For development runs, use another folder:
 App/Scripts/swift.sh run DarwinScope --history-folder /tmp/darwinscope-history
 ```
 
+## Reports
+
+The Export button in the toolbar saves this session, as far as it is still in memory, to a file the
+person chooses: a Markdown summary, or JSON with every reading. Process names are left out unless
+the person includes them. Values that were not measured are missing from the JSON, never zero.
+
 ## Interface (`DarwinScopeUI`)
 
 `RootView` holds the sidebar, the sampling controls and a banner that stays up while the data is

@@ -6,7 +6,7 @@ A native system profiler and performance observability engine for macOS on Apple
 
 DarwinScope reads CPU, memory and process data directly from the Darwin kernel, without root access or third-party dependencies. It treats measurement quality as a feature: it reports what each snapshot cost to collect, shows gaps as gaps, and never presents a refused reading as zero.
 
-> **Status: early development.** The command-line tool and the app both show live data from the Mac they run on. The engine can also read raw call stacks from this repository's own test programs. Adaptive sampling runs on a synthetic program but has not been evaluated. So far only the history store and the cost of a stack sample have been measured, in single runs that are not controlled benchmarks.
+> **Status: early development.** The command-line tool and the app both show live data from the Mac they run on. The engine can also read raw call stacks from this repository's own test programs. The tools for evaluating adaptive sampling are ready, but no evaluation run has been made. Measurements so far, such as the cost of a stack sample, come from single runs that are not controlled benchmarks.
 
 ## What works today
 
@@ -21,7 +21,8 @@ DarwinScope reads CPU, memory and process data directly from the Darwin kernel, 
 | Bottleneck detection | Working in `dscope`: busy cores, memory pressure, growing swap, and processes with lasting CPU use, disk use or memory growth. Not in the app yet |
 | History saved to disk | Working: total CPU, memory and swap for up to 30 days, in the app and with `dscope --save`, which also records the largest processes |
 | Call-stack sampling | Stacks with function names for this repository's own test programs, as a library. Not in `dscope` or the app yet |
-| Adaptive sampling | Policies and a profiler that follows them, tested on a synthetic program. Not evaluated yet |
+| Adaptive sampling | Policies and a profiler that follows them, tried on our own test programs. Not evaluated yet |
+| Controlled experiments | Design fixed, and runner and analysis script tested on short trials. No tuning or evaluation run yet |
 
 ## Quick start
 
@@ -61,6 +62,8 @@ flowchart LR
   L --> A[SwiftUI app]
   M[MockTelemetrySource] -. sample data .-> A
   W[Our own test program] -- hands over its task port --> S[StackTarget]
+  P[SamplingPolicies] -- sampling rate --> R[ExperimentRunner]
+  S --> R
 ```
 
 The app's views and state depend only on a small shared interface, not on the engine, so they can be tested with sample data.
@@ -105,12 +108,15 @@ The research question is whether a profiler can sample call stacks less often wi
 - **Evidence so far is simulation only**, using invented data. In a model of the planned experiment, error was 13% to 25% lower than the main baseline. No accuracy result from a real Mac exists yet.
 - **The idea builds on earlier work**, especially Sembrant et al. (2011). The aim is a measured evaluation on macOS, not a new class of algorithm.
 - **Success thresholds are written down before data is collected**, and negative results will be reported.
+- **A rehearsal already paid off.** Comparing trial samples with a test program's own timing showed that small library routines hid their caller, so one function got 66% of the samples when it used 79% of the time. The capture now reads the link register too. In a later check, samples gave 78% for a true 79%.
 
 | Document | Contents |
 | --- | --- |
 | [API feasibility](docs/api-feasibility.md) | Which macOS APIs are usable, their permissions and their accuracy limits |
 | [Related work and algorithm](docs/research/related-work-and-algorithm.md) | Prior research, candidates and simulation results |
-| [Experiment methodology](docs/research/experiment-methodology.md) | Workloads, baselines, metrics and success thresholds |
+| [Experiment methodology](docs/research/experiment-methodology.md) | Workloads, baselines, metrics and success thresholds. Fixed since 22 December 2026 |
+| [Running the experiments](Experiments/README.md) | Steps, duration and data format |
+| [Experiment analysis](docs/research/analysis/README.md) | The script that turns raw data into tables and verdicts |
 
 ## Testing
 
@@ -135,13 +141,12 @@ GitHub Actions builds and tests the engine and the app on macOS 26 for pull requ
 - Processes that start and exit between two snapshots are not seen.
 - CPU counters can lag by about 10 ms, so very short sampling intervals carry visible error.
 - Core types come from undocumented device data. They are reported as unknown if they disagree with the documented core counts.
-- Only a C test program has been sampled, not a Swift one. Code built without frame pointers cannot be sampled.
+- Stack sampling has been tried on C and Swift test programs from this repository only. It needs code built with frame pointers.
 - VoiceOver and chart hover have not been checked by hand on live data.
 
 ## Roadmap
 
 1. History on disk in `dscope` (done in the app)
-2. Function names for sampled stacks, a sampling schedule and bottleneck detection
-3. Adaptive sampling
-4. Controlled experiments, published with raw data
-5. Later: [hardware diagnostics and automated system validation](docs/roadmap.md)
+2. Controlled experiments on adaptive sampling, published with raw data
+3. Bottleneck detection, and stack sampling in `dscope` or the app
+4. Later: [hardware diagnostics and automated system validation](docs/roadmap.md)
