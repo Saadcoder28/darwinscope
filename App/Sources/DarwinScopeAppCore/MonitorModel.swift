@@ -30,8 +30,6 @@ public final class MonitorModel {
 
     /// Ongoing findings first, the most severe at the top.
     public private(set) var findings: [Finding] = []
-    /// Names for the processes in `findings`, which may have exited since.
-    public private(set) var findingProcessNames: [ProcessIdentity: String] = [:]
     /// False when nothing looks for bottlenecks, which is not the same as finding none.
     public var hasDiagnostics: Bool { detector != nil }
 
@@ -118,23 +116,13 @@ public final class MonitorModel {
         guard let updated = detector?.add(snapshot) else { return }
         findings = updated.sorted { lhs, rhs in
             if lhs.isOngoing != rhs.isOngoing { return lhs.isOngoing }
-            if lhs.isOngoing, lhs.severity != rhs.severity { return lhs.severity.rank > rhs.severity.rank }
+            if lhs.isOngoing, lhs.severity != rhs.severity { return lhs.severity > rhs.severity }
             return (lhs.start, lhs.id) > (rhs.start, rhs.id)
         }
-        let needed = Set(findings.compactMap(\.process))
-        var names = findingProcessNames.filter { needed.contains($0.key) }
-        for process in snapshot.processes where needed.contains(process.identity) {
-            names[process.identity] = process.name
-        }
-        if names != findingProcessNames { findingProcessNames = names }
     }
 
     private func sample(for identity: ProcessIdentity?) -> ProcessSample? {
         guard let identity else { return nil }
         return latest?.processes.first { $0.identity == identity }
     }
-}
-
-private extension Finding.Severity {
-    var rank: Int { Self.allCases.firstIndex(of: self)! }
 }

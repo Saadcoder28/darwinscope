@@ -12,13 +12,13 @@ struct DiagnosticsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 if ongoing.isEmpty {
-                    Label("Nothing is over its limit right now.", systemImage: "checkmark.circle")
+                    Label("No findings right now.", systemImage: "checkmark.circle")
                         .foregroundStyle(Theme.ink).padding(.vertical, 8)
                 } else {
                     section("Now", ongoing)
                 }
                 if !ended.isEmpty { section("Ended recently", ended) }
-                Text("These are measurements over a limit, not proof of a fault. Short events between readings can be missed.")
+                Text("A finding is a measurement that crossed a limit, not proof of a fault. Findings take from seconds to several minutes to appear. Short events between readings can be missed.")
                     .font(.caption).foregroundStyle(Theme.secondaryInk)
             }
             .padding(16)
@@ -46,10 +46,10 @@ struct DiagnosticsView: View {
                     Text(period(finding)).font(.caption).monospacedDigit().foregroundStyle(Theme.secondaryInk)
                 }
                 if let process = finding.process {
-                    Text(model.findingProcessNames[process] ?? "PID \(String(process.pid))").foregroundStyle(Theme.ink)
+                    Text(finding.processName ?? "PID \(String(process.pid))").foregroundStyle(Theme.ink)
                 }
-                ForEach(finding.evidence, id: \.self) { evidence in
-                    Text(evidence.summary).monospacedDigit().foregroundStyle(Theme.ink)
+                ForEach(finding.evidenceLines, id: \.self) { line in
+                    Text(line).monospacedDigit().foregroundStyle(Theme.ink)
                 }
                 Text(finding.advice).foregroundStyle(Theme.secondaryInk).fixedSize(horizontal: false, vertical: true)
             }

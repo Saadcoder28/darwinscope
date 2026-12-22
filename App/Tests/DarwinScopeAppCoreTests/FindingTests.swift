@@ -23,15 +23,6 @@ import Testing
         #expect(results.last?.first?.id == ongoing.first)
     }
 
-    @Test func remembersTheNameOfAProcessOnlyWhileAFindingNeedsIt() {
-        let model = MonitorModel(source: MockTelemetrySource(), detector: SampleFindingDetector())
-        for snapshot in snapshots(60) { model.receive(snapshot) }
-        let needed = Set(model.findings.compactMap(\.process))
-        #expect(!needed.isEmpty)
-        #expect(Set(model.findingProcessNames.keys) == needed)
-        #expect(model.findingProcessNames.values.allSatisfy { $0 == "swift-frontend" })
-    }
-
     @Test func findsNothingWithoutADetector() {
         let model = MonitorModel(source: MockTelemetrySource())
         for snapshot in snapshots(60, scenario: .memoryPressure) { model.receive(snapshot) }
@@ -39,9 +30,22 @@ import Testing
         #expect(model.findings.isEmpty)
     }
 
-    @Test func evidenceStatesTheLimit() {
-        let evidence = Finding.Evidence(observed: 1.6, threshold: 1, unit: .fraction, seconds: 90)
-        #expect(evidence.summary.contains(Format.percent(1.6, digits: 0)))
-        #expect(evidence.summary.contains(Format.percent(1, digits: 0)))
+    private func lines(_ metric: Finding.Evidence.Metric, _ observed: Double, peak: Double, limit: Double, ended: Bool) -> String {
+        Finding(
+            id: "a", kind: .highProcessCPU, severity: .notice, start: .distantPast, end: ended ? .distantFuture : nil,
+            evidence: [.init(metric: metric, observed: observed, peak: peak, threshold: limit, seconds: 90)]
+        ).evidenceLines.joined()
+    }
+
+    @Test func evidenceNeverClaimsTheLatestValueIsOverTheLimit() {
+        let percent = { Format.percent($0, digits: 0) }
+        #expect(lines(.processCPU, 0.8, peak: 1.6, limit: 0.9, ended: false)
+            .contains("now \(percent(0.8)), highest \(percent(1.6)), limit \(percent(0.9))"))
+        #expect(lines(.processCPU, 0.2, peak: 1.6, limit: 0.9, ended: true).contains("last \(percent(0.2))"))
+    }
+
+    @Test func pressureIsShownInWords() {
+        #expect(lines(.memoryPressureLevel, 1, peak: 2, limit: 1, ended: false)
+            .hasPrefix("Memory pressure: warning, highest critical"))
     }
 }
