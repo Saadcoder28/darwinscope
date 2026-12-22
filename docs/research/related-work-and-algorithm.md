@@ -76,7 +76,7 @@ Other rules:
 - **CPU time is too coarse here.** It can lag by up to 10.7 ms, which is about 21% of a 50 ms window. That alone could cross a 20% threshold. The test programs also never idle, so their CPU time should carry little information about a phase change. Instructions and cycles should lag together, which matters less for their ratio (not measured).
 - **Context switches are affected by the profiler.** Suspending a running thread switches it out, so the count should rise with the sampling rate that it is meant to control. Load from other processes changes it too.
 
-The cost is that changes which move only CPU time or context switches must be caught by the stack test. CPU time could matter for programs that wait, which this study does not cover. Raw counters are recorded in every window, so another trigger can be studied later as exploratory work.
+The cost is that changes which move only CPU time or context switches must be caught by the stack test. CPU time could matter for programs that wait, which this study does not cover. The profiler should record the target's CPU time in every window, beside instructions and cycles, so that this trigger can be studied later as exploratory work.
 
 **Counter freshness.** Counters lagged by up to 10.7 ms on the development Mac, so a 50 ms window is close to the shortest sensible one.
 
