@@ -25,7 +25,7 @@ For: the engine workstream, then the app workstream for what the UI can and cann
 3. **Other users' processes, including root daemons, return `EPERM`.** That was 186 of 704 processes on the development Mac [M]. They can still be listed with name, uid, parent and start time. Show them as "restricted", never as 0%. [S, M]
 4. **CPU times from `proc_pidinfo` task info and `proc_pid_rusage` are Mach ticks, not nanoseconds.** Convert with `mach_timebase_info`, which is 125/3 on the development Mac [M]. Thread times from `PROC_PIDTHREADINFO` are already nanoseconds, rounded to microseconds. [S]
 5. **CPU counters are cumulative, so a slow sampler loses timing detail but not total CPU time.** This shapes the whole research design.
-6. **Stack sampling of arbitrary apps is not feasible without weakening security.** Scope it to processes the user builds or launches for profiling.
+6. **Stack sampling is limited to test programs built in this repository.** That is a project rule. It also fits what macOS allows without weakening security.
 7. **Apple Silicon power through IOReport is unstable.** One project reports that macOS 27 broke the usual counters. Use `ri_energy_nj` instead.
 
 ## 2. Permission model
@@ -121,8 +121,8 @@ Add `PROC_PIDTASKINFO` only when you need thread count, running threads, context
 | Option | Coverage | Verdict |
 | --- | --- | --- |
 | A. DarwinScope samples itself | Self | Start here. No permission needed. |
-| B. `task_for_pid` on `get-task-allow` targets | User's debug builds | M4 goal. The prompt is a privileged step, so ask the owner first. |
-| C. Run `/usr/bin/sample` and parse it | Possibly wider | Fallback. Coverage unverified (V15), and the text format is not an API. |
+| B. `task_for_pid` on `get-task-allow` targets | Our own test programs only | M4 goal. The prompt is a privileged step, so ask the owner first. |
+| C. Run `/usr/bin/sample` and parse it | Our own test programs only | Fallback. Unverified (V15), and the text format is not an API. |
 | D. `kperf` or `kpc` | Everything | Rejected. Needs root or ktrace ownership [S], and it is private. |
 
 Rules for option B:
@@ -158,20 +158,20 @@ Record macOS version, build, chip and the raw output for each. The Status column
 | ID | Check | Pass condition | Blocks | Status |
 | --- | --- | --- | --- | --- |
 | V1 | Call `host_statistics64` 50 times in 1 s while memory changes | Count distinct results. Expect 2 to 10 | M1 | Limited, 15 distinct. Rerun with timestamps |
-| V2 | `proc_pid_rusage` V6 on own shell, own Safari, own third-party app | Success on all three | M1 | Pass, 518 processes |
+| V2 | `proc_pid_rusage` V6 on the user's own processes | Success | M1 | Pass, 518 processes |
 | V3 | The same on other users' processes | `EPERM`. | M1 | Pass, 186 refused |
 | V4 | Spin one thread for 5 s, convert Mach ticks to seconds | Within 1% of thread CPU clock. | M1 | Pass, 0.0004% difference |
 | V5 | Time 10,000 calls each: rusage V6, task info, `KERN_PROC_ALL`, `host_processor_info`; repeat for 1, 10, 100 and 500 threads | Median and p99 recorded. | M1, M5 | First medians in |
 | V6 | Poll a user-space spinner from another core every 1 ms | Distribution of counter step sizes | M1, M5 | Pass, max step 10.7 ms |
 | V7 | 50 calls per second to `host_processor_info` | No repeated or cached pattern | M1 | Pass, 50 of 50 |
-| V8 | Compare `ri_phys_footprint` with Activity Monitor | Same value within display rounding | M1 | Not run |
+| V8 | Compare `ri_phys_footprint` of a test program with Activity Monitor | Same value within display rounding | M1 | Not run |
 | V9 | `NOTE_EXIT` on own and root-owned pid | Both register | M1 | Pass |
 | V10 | Move more than 4 GiB, compare interface MIB, `IFLIST2` and `netstat -ib` | MIB keeps counting past 4 GiB | M1 | Not run |
 | V11 | `ri_energy_nj`, `ri_instructions`, `ri_cycles` on a busy process | Non-zero and increasing | M1 | Pass |
 | V12 | Print `hw.perflevelN.name` and per-core indexes. Pin work by QoS and see which levels `ri_user_ptime` counts | Mapping recorded | M1 | Levels recorded. `ri_user_ptime` meaning open |
 | V13 | Run twice as many spinners as cores, compare `ri_runnable_time` with CPU time | Whether the gap tracks contention | M4 | Not run |
-| V14 | `task_for_pid` on a debug build, with the debugger entitlement and local signing | Works, prompt recorded. **Ask the owner before running** | M4 | Not run |
-| V15 | `/usr/bin/sample` on own debug build, own App Store app, Safari | Which succeed without root | M4 | Not run |
+| V14 | `task_for_pid` on our own test program, with the debugger entitlement and local signing | Works, prompt recorded. **Ask the owner before running** | M4 | Not run |
+| V15 | `/usr/bin/sample` on our own test program | Whether it works without root or a prompt | M4 | Not run |
 | V16 | Repeat V2, V7 and V11 on a hosted CI runner | Which tests must skip in a virtual machine | CI | Not run |
 
 ## 9. CI limits
