@@ -14,6 +14,8 @@ let package = Package(
         .target(name: "DarwinScopeTelemetry"),
         // Everything that talks to the kernel.
         .target(name: "DarwinScopeEngine", dependencies: ["DarwinScopeTelemetry"]),
+        // Command-line front end, also used to compare the engine with ps and vm_stat.
+        .executableTarget(name: "dscope", dependencies: ["DarwinScopeEngine"]),
         // Checks kernel behaviour the engine relies on; prints evidence, asserts nothing.
         .executableTarget(name: "FeasibilityChecks"),
         .testTarget(name: "DarwinScopeTelemetryTests", dependencies: ["DarwinScopeTelemetry"]),

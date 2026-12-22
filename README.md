@@ -10,6 +10,9 @@ published only with the raw data and the method that produced them.
 | Path | Contents |
 | --- | --- |
 | `Sources/DarwinScopeTelemetry` | Shared interface: snapshot value types and the `TelemetrySource` protocol. No system calls. |
+| `Sources/DarwinScopeEngine` | Collectors and `LiveTelemetrySource`. The only module that calls the kernel. |
+| `Sources/dscope` | Command-line front end: `swift run -c release dscope --help`. |
+| `Sources/FeasibilityChecks` | Prints the kernel behaviour the engine relies on. |
 | `App/` | SwiftUI application (separate workstream) |
 | `docs/` | Research, architecture and methodology (separate workstream) |
 
