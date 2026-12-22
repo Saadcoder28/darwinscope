@@ -1,6 +1,8 @@
 // Measures the cost of recording history: CPU per snapshot, size on disk and query time.
 // All data is synthetic. Run in release mode:
-//   swift run -c release StoreBenchmark [seconds of history, default 3600] [processes, default 500]
+//   swift run -c release StoreBenchmark [seconds of history] [processes] [snapshot interval in ms]
+// The defaults are 3600, 500 and 1000. With a long interval, a month of history takes minutes:
+//   swift run -c release StoreBenchmark 2592000 500 60000
 import Darwin
 import DarwinScopeStore
 import DarwinScopeTelemetry
@@ -9,6 +11,7 @@ import Foundation
 let arguments = CommandLine.arguments.dropFirst().compactMap { Int($0) }
 let seconds = arguments.first ?? 3600
 let processCount = arguments.dropFirst().first ?? 500
+let interval = Double(arguments.dropFirst(2).first ?? 1000) / 1000
 
 func cpuNanoseconds() -> UInt64 { clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID) }
 
@@ -68,28 +71,23 @@ func report(_ label: String, _ samples: [UInt64]) {
                  Double(sorted[sorted.count * 99 / 100]) / 1000, Double(sorted.last!) / 1000))
 }
 
-print("\(seconds) s of history, \(processCount) processes")
+print("\(seconds) s of history, \(processCount) processes, one snapshot every \(interval) s")
 var generator = Generator()
 let store = try TelemetryStore(url: file)
-for interval in [1.0, 0.1] {
-    // The faster rate runs after the first period and covers a tenth of it.
-    let count = interval == 1 ? seconds : seconds / 10 * 10
-    let offset = interval == 1 ? 0 : Int(Double(seconds) / interval) + 10
-    var cpu: [UInt64] = [], wall: [UInt64] = []
-    for index in 0..<count {
-        let next = snapshot(index + offset, interval: interval, using: &generator)
-        let cpuBefore = cpuNanoseconds(), wallBefore = clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
-        try await store.record(next)
-        wall.append(clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - wallBefore)
-        cpu.append(cpuNanoseconds() - cpuBefore)
-    }
-    try await store.flush()
-    print("one snapshot every \(interval) s")
-    report("CPU per snapshot", cpu)
-    report("wall time per snapshot", wall)
-    print(String(format: "  share of one core: %.2f%%", Double(cpu.reduce(0, +)) / (Double(count) * interval * 1e9) * 100))
-    print("  database \(bytes("") / 1024) KiB, log \(bytes("-wal") / 1024) KiB")
+let count = Int(Double(seconds) / interval)
+var cpu: [UInt64] = [], wall: [UInt64] = []
+for index in 1...count {
+    let next = snapshot(index, interval: interval, using: &generator)
+    let cpuBefore = cpuNanoseconds(), wallBefore = clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
+    try await store.record(next)
+    wall.append(clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - wallBefore)
+    cpu.append(cpuNanoseconds() - cpuBefore)
 }
+try await store.flush()
+report("CPU per snapshot", cpu)
+report("wall time per snapshot", wall)
+print(String(format: "  share of one core: %.2f%%", Double(cpu.reduce(0, +)) / (Double(seconds) * 1e9) * 100))
+print("  database \(bytes("") / 1024) KiB, log \(bytes("-wal") / 1024) KiB")
 
 let range = start..<(start + Double(seconds))
 let process = ProcessIdentity(pid: 100, startTimeMicroseconds: 0)
