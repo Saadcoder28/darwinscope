@@ -5,7 +5,7 @@ import Testing
 @testable import DarwinScopeEngine
 
 /// The directory with the built products, which holds the test bundle and the test programs.
-private let products = Bundle(for: Marker.self).bundleURL.deletingLastPathComponent()
+let products = Bundle(for: Marker.self).bundleURL.deletingLastPathComponent()
 private final class Marker {}
 
 /// The address ranges that the workload prints before it can be sampled.

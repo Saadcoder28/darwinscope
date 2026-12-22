@@ -19,7 +19,7 @@ DarwinScope reads CPU, memory and process data directly from the Darwin kernel, 
 | Thread list for one selected process | Working, in `dscope` only. Turned off in the app on live data |
 | Charts and session history | Working, in the app. History is lost when the app quits |
 | History saved to disk | Storage module built and tested, not yet used by the app or `dscope` |
-| Call-stack sampling | Raw addresses from this repository's own test programs, as a library. No function names yet |
+| Call-stack sampling | Stacks with function names for this repository's own test programs, as a library. Not in `dscope` or the app yet |
 | Bottleneck detection | Planned |
 | Adaptive sampling | Designed and simulated, not implemented |
 

@@ -1,6 +1,7 @@
 import CDarwinShim
 import Darwin
 import Foundation
+import MachO
 
 /// The only programs whose stacks can be sampled. All are built in this repository.
 public enum TestProgram: String, Sendable, CaseIterable {
@@ -13,6 +14,8 @@ public enum StackSamplingError: Error, Sendable, Hashable {
     /// The program started but did not hand over its own task port, so it cannot be sampled.
     case notCooperating
     case targetExited
+    /// The program's file or list of loaded libraries could not be read.
+    case symbolsUnavailable
     case systemError(mach: Int32)
 }
 
@@ -38,6 +41,7 @@ public final class StackTarget {
     public let pid: Int32
     /// What the program prints.
     public let output: FileHandle
+    private let executable: URL
     private let task: mach_port_t
     private let frames = UnsafeMutableBufferPointer<UInt64>.allocate(capacity: StackTarget.maximumFrames)
 
@@ -45,7 +49,8 @@ public final class StackTarget {
     public init(
         launching program: TestProgram, arguments: [String] = [], in directory: URL, timeout: Duration = .seconds(5)
     ) throws(StackSamplingError) {
-        let path = directory.appending(path: program.rawValue).path(percentEncoded: false)
+        executable = directory.appending(path: program.rawValue)
+        let path = executable.path(percentEncoded: false)
         var descriptors: [Int32] = [-1, -1]
         guard pipe(&descriptors) == 0 else { throw .launchFailed(errno: errno) }
         // Closed on release, and not passed on to other programs that this process starts.
@@ -106,6 +111,46 @@ public final class StackTarget {
             ))
         }
         return samples
+    }
+
+    /// Prepares to name the functions in this target's stacks.
+    public func symbolizer() throws(StackSamplingError) -> Symbolizer {
+        guard let data = try? Data(contentsOf: executable, options: .mappedIfSafe),
+              let symbols = MachOSymbols(data) else { throw .symbolsUnavailable }
+        var info = task_dyld_info()
+        var count = mach_msg_type_number_t(MemoryLayout<task_dyld_info>.size / MemoryLayout<natural_t>.size)
+        let status = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+                task_info(task, task_flavor_t(TASK_DYLD_INFO), $0, &count)
+            }
+        }
+        guard status == KERN_SUCCESS else { throw error(status) }
+        guard let all = read(dyld_all_image_infos.self, at: info.all_image_info_addr), let list = all.infoArray
+        else { throw .symbolsUnavailable }
+        // The list leaves out dyld, which calls main and so is in every main thread's stack.
+        var images: Set<UInt64> = []
+        if let dyld = all.dyldImageLoadAddress { images.insert(UInt64(UInt(bitPattern: dyld))) }
+        var program: UInt64?
+        for index in 0..<UInt64(all.infoArrayCount) {
+            let entry = UInt64(UInt(bitPattern: list)) + index * UInt64(MemoryLayout<dyld_image_info>.stride)
+            guard let image = read(dyld_image_info.self, at: entry), let header = image.imageLoadAddress else { continue }
+            let address = UInt64(UInt(bitPattern: header))
+            images.insert(address)
+            if program == nil, read(mach_header_64.self, at: address)?.filetype == UInt32(MH_EXECUTE) { program = address }
+        }
+        guard let program else { throw .symbolsUnavailable }
+        return Symbolizer(program: symbols, name: executable.lastPathComponent, loadAddress: program, images: images)
+    }
+
+    private func read<T: BitwiseCopyable>(_ type: T.Type, at address: UInt64) -> T? {
+        withUnsafeTemporaryAllocation(of: T.self, capacity: 1) { buffer in
+            var size: mach_vm_size_t = 0
+            let status = mach_vm_read_overwrite(
+                task, address, mach_vm_size_t(MemoryLayout<T>.size),
+                mach_vm_address_t(UInt(bitPattern: buffer.baseAddress)), &size
+            )
+            return status == KERN_SUCCESS && size == MemoryLayout<T>.size ? buffer[0] : nil
+        }
     }
 
     private static func identifier(of thread: thread_act_t) -> UInt64? {
