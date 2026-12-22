@@ -72,6 +72,9 @@ The app's views and state depend only on a small shared interface, not on the en
 | [`Sources/CDarwinShim`](Sources/CDarwinShim) | C code for launching a test program and reading its stacks |
 | [`Sources/dscope`](Sources/dscope) | Command-line tool |
 | [`Sources/SyntheticWorkload`](Sources/SyntheticWorkload) | Test program with a known split of CPU time |
+| [`Sources/WorkloadSupport`](Sources/WorkloadSupport) | Runs seeded phases of work and logs the true time in each function |
+| [`Sources/PhaseWorkload`](Sources/PhaseWorkload) | Experiment workloads S1 to S3, with changes that the counters show, changes that they miss, and none |
+| [`Sources/AlgorithmWorkload`](Sources/AlgorithmWorkload) | Experiment workload S4, a Swift program that sorts, compresses and hashes |
 | [`Sources/StoreBenchmark`](Sources/StoreBenchmark) | Measures the cost of recording, storing and reading history |
 | [`Sources/StackBenchmark`](Sources/StackBenchmark) | Measures the cost of a stack sample |
 | [`Sources/FeasibilityChecks`](Sources/FeasibilityChecks) | Records the kernel behavior that the engine relies on |

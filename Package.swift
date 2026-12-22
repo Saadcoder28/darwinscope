@@ -19,6 +19,10 @@ let package = Package(
         .target(name: "CDarwinShim"),
         // Test program for the stack sampler, with functions that use known shares of CPU time.
         .executableTarget(name: "SyntheticWorkload", dependencies: ["CDarwinShim"]),
+        // Workloads for the sampling experiments, which log what they really did.
+        .target(name: "WorkloadSupport", dependencies: ["CDarwinShim"]),
+        .executableTarget(name: "PhaseWorkload", dependencies: ["WorkloadSupport"]),
+        .executableTarget(name: "AlgorithmWorkload", dependencies: ["WorkloadSupport"]),
         // When to take the next stack sample. Pure functions, so they also run in replay.
         .target(name: "SamplingPolicies"),
         // Aggregated history in SQLite. Works with snapshots from any source.
@@ -31,7 +35,7 @@ let package = Package(
         .executableTarget(name: "StackBenchmark", dependencies: ["DarwinScopeEngine", "SyntheticWorkload"]),
         .testTarget(name: "SamplingPoliciesTests", dependencies: ["SamplingPolicies"]),
         .testTarget(name: "DarwinScopeTelemetryTests", dependencies: ["DarwinScopeTelemetry"]),
-        .testTarget(name: "DarwinScopeEngineTests", dependencies: ["DarwinScopeEngine", "SyntheticWorkload", "SamplingPolicies"]),
+        .testTarget(name: "DarwinScopeEngineTests", dependencies: ["DarwinScopeEngine", "SyntheticWorkload", "PhaseWorkload", "AlgorithmWorkload", "SamplingPolicies"]),
         // Measures what history costs to record, store and read, with synthetic snapshots.
         .executableTarget(name: "StoreBenchmark", dependencies: ["DarwinScopeStore"]),
         .testTarget(name: "DarwinScopeStoreTests", dependencies: ["DarwinScopeStore"]),

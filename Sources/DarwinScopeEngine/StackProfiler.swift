@@ -17,6 +17,8 @@ public struct ProfileWindow: Sendable, Hashable, Codable {
     /// Counters of the whole target process over the window.
     public var instructions: UInt64
     public var cycles: UInt64
+    /// CPU time of the target. The kernel updates it late, by up to about 11 ms.
+    public var targetNanoseconds: UInt64
     /// CPU time of the profiling thread.
     public var profilerNanoseconds: UInt64
     /// Set when the policy decided that the target's behaviour changed.
@@ -35,10 +37,17 @@ public final class StackProfiler {
     private var budget: BudgetGuard
     private let target: StackTarget
     private let symbolizer: Symbolizer
+    private let candidates: Set<String>?
 
-    /// - Parameter budget: the share of one core that sampling may use, whatever the policy.
-    public init(_ target: StackTarget, policy: PolicyConfiguration, budget: Double = 0.05) throws(StackSamplingError) {
+    /// - Parameters:
+    ///   - functions: the functions to tell apart. Time in anything they call counts as theirs.
+    ///     Nil for every function in the program.
+    ///   - budget: the share of one core that sampling may use, whatever the policy.
+    public init(
+        _ target: StackTarget, policy: PolicyConfiguration, functions: Set<String>? = nil, budget: Double = 0.05
+    ) throws(StackSamplingError) {
         self.target = target
+        candidates = functions
         self.policy = SamplingPolicy(policy)
         self.budget = BudgetGuard(limit: budget)
         symbolizer = try target.symbolizer()
@@ -77,6 +86,7 @@ public final class StackProfiler {
 
             let current = try target.counters()
             let instructions = current.instructions &- counters.instructions, cycles = current.cycles &- counters.cycles
+            let targetTime = current.cpuNanoseconds &- counters.cpuNanoseconds
             counters = current
             let change = policy.observe(PolicyWindow(
                 functions: samples.map(\.function),
@@ -86,7 +96,8 @@ public final class StackProfiler {
             budget.add(wallNanoseconds: now - start, cpuNanoseconds: cpuNow - cpu, samples: samples.count)
             onWindow(ProfileWindow(
                 endUptimeNanoseconds: now, durationNanoseconds: now - start, rate: rate, samples: samples,
-                instructions: instructions, cycles: cycles, profilerNanoseconds: cpuNow - cpu, change: change
+                instructions: instructions, cycles: cycles, targetNanoseconds: targetTime,
+                profilerNanoseconds: cpuNow - cpu, change: change
             ))
             cpu = cpuNow
             start = now
@@ -101,7 +112,7 @@ public final class StackProfiler {
     }
 
     private func number(for sample: StackSample) -> Int {
-        guard let name = symbolizer.innermostProgramFunction(of: sample) else { return 0 }
+        guard let name = symbolizer.innermostProgramFunction(of: sample, among: candidates) else { return 0 }
         if let number = numbers[name] { return number }
         functions.append(name)
         numbers[name] = functions.count - 1
