@@ -6,19 +6,18 @@ A native system profiler and performance observability engine for macOS on Apple
 
 DarwinScope reads CPU, memory and process data directly from the Darwin kernel, without root access or third-party dependencies. It treats measurement quality as a feature: it reports what each snapshot cost to collect, shows gaps as gaps, and never presents a refused reading as zero.
 
-> **Status: early development.** The engine and its command-line tool read live data. The app still shows generated sample data only. No benchmarks have been run.
+> **Status: early development.** The command-line tool and the app both show live data from the Mac they run on. Call-stack sampling and adaptive sampling are not built yet, and no benchmarks have been run.
 
 ## What works today
 
 | Area | State |
 | --- | --- |
-| Per-core CPU load, grouped by core type | Working, through `dscope` |
-| Memory usage, swap and memory pressure | Working, through `dscope` |
-| Per-process CPU and memory | Working, through `dscope`, for the user's own processes |
-| Per-process disk activity and power estimate | Working, in `dscope --json` output |
-| Thread list for one selected process | Working, through `dscope` |
-| SwiftUI dashboard, process list and session history | Built, on sample data only |
-| Live data in the app | Planned |
+| Per-core CPU load, grouped by core type | Working, in the app and `dscope` |
+| Memory usage, swap and memory pressure | Working, in the app and `dscope` |
+| Per-process CPU and memory | Working, in the app and `dscope`, for the user's own processes |
+| Per-process disk activity and power estimate | Working, in the app and `dscope --json` |
+| Thread list for one selected process | Working, in `dscope` only. Turned off in the app on live data |
+| Charts and session history | Working, in the app. History is lost when the app quits |
 | History saved to disk | In progress |
 | Call-stack sampling and bottleneck detection | Planned |
 | Adaptive sampling | Designed and simulated, not implemented |
@@ -41,11 +40,12 @@ swift run -c release dscope --count 10 --json     # one JSON object per snapshot
 swift run -c release dscope --pid <pid>           # threads of one of your processes
 ```
 
-**The app, with sample data**
+**The app**
 
 ```sh
-App/Scripts/swift.sh run DarwinScope   # run from the terminal
-App/Scripts/bundle.sh                  # build App/.build/DarwinScope.app
+App/Scripts/swift.sh run DarwinScope                 # live data
+App/Scripts/swift.sh run DarwinScope --sample-data   # invented data, for screenshots and demos
+App/Scripts/bundle.sh                                # build App/.build/DarwinScope.app
 ```
 
 ## Architecture
@@ -55,11 +55,11 @@ flowchart LR
   K[Darwin kernel] --> C[Collectors]
   C --> L[LiveTelemetrySource]
   L --> D[dscope]
-  L -. planned .-> A[SwiftUI app]
-  M[MockTelemetrySource] --> A
+  L --> A[SwiftUI app]
+  M[MockTelemetrySource] -. sample data .-> A
 ```
 
-The engine and the app share only a small interface module, so each can be built and tested without the other.
+The app's views and state depend only on a small shared interface, not on the engine, so they can be tested with sample data.
 
 | Path | Contents |
 | --- | --- |
@@ -107,6 +107,7 @@ GitHub Actions builds and tests the engine on macOS 26 for pull requests that ch
 
 - Everything stays on the Mac. There is no network code.
 - DarwinScope does not need root, private entitlements or changes to System Integrity Protection.
+- The app cannot read the threads of any process on live data. `dscope --pid` reads only the process it is given.
 - Planned stack sampling will accept only test programs built in this repository.
 
 ## Known limitations
@@ -115,11 +116,11 @@ GitHub Actions builds and tests the engine on macOS 26 for pull requests that ch
 - Processes that start and exit between two snapshots are not seen.
 - CPU counters can lag by about 10 ms, so very short sampling intervals carry visible error.
 - Core types come from undocumented device data. They are reported as unknown if they disagree with the documented core counts.
-- The app builds and its tests pass with Xcode 27.3 and with the Command Line Tools, but its live window has not been tested interactively.
+- VoiceOver and chart hover have not been checked by hand on live data.
 
 ## Roadmap
 
-1. Live engine data in the app, and history on disk
+1. History on disk
 2. Call-stack sampling of test programs, and bottleneck detection
 3. Adaptive sampling
 4. Controlled experiments, published with raw data
