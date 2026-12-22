@@ -21,7 +21,6 @@ DarwinScope reads CPU, memory and process data directly from the Darwin kernel, 
 | Bottleneck detection | Working in `dscope`: busy cores, memory pressure, growing swap, and processes with lasting CPU use, disk use or memory growth. Not in the app yet |
 | History saved to disk | Working, in the app: total CPU, memory and swap for up to 30 days. Not in `dscope` yet |
 | Call-stack sampling | Stacks with function names for this repository's own test programs, as a library. Not in `dscope` or the app yet |
-| Bottleneck detection | Planned |
 | Adaptive sampling | Policies and a profiler that follows them, tried on our own test programs. Not evaluated yet |
 | Controlled experiments | Design fixed, and runner and analysis script tested on short trials. No tuning or evaluation run yet |
 
