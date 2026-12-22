@@ -55,7 +55,10 @@ public struct RootView: View {
                 }
             }
             .navigationTitle((section ?? .dashboard).title)
-            .toolbar { SamplingControls(model: model) }
+            .toolbar {
+                SamplingControls(model: model)
+                ToolbarItem { ExportMenu(model: model, origin: origin) }
+            }
         }
         .frame(minWidth: 900, minHeight: 560)
     }
