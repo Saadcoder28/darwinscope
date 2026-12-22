@@ -84,7 +84,7 @@ Add `PROC_PIDTASKINFO` only when you need thread count, running threads, context
 
 **Cost grows with thread count.** Both calls hold the target's task lock and walk its threads [S]. Sampling has a small effect on the target, and cost per process is not constant.
 
-**Measured cost is very low** [M]. `KERN_PROC_ALL` took 64 µs for 704 processes. `proc_pid_rusage` V6 had a median of 0.29 µs with no extra threads and 8.3 µs with 500 threads. A full sweep of 518 readable processes is therefore roughly 0.2 ms, or 0.02% of one core at 1 Hz and 0.2% at 10 Hz. An earlier probe gave higher figures (0.17 ms and 1.1 µs), so treat this as an order of magnitude. It excludes wakeups, processing, storage and drawing.
+**Cost: a microbenchmark was low, a realistic trial was not** [M]. Reading 422 different processes 10 times a second took 3.6% of one core in a 20-second trial, about 8.5 µs per process. Use that figure for planning until it has been measured properly. The first, lower figures came from reading one process repeatedly. `KERN_PROC_ALL` took 64 µs for 704 processes. `proc_pid_rusage` V6 had a median of 0.29 µs with no extra threads and 8.3 µs with 500 threads. From those, a full sweep of 518 readable processes would take roughly 0.2 ms, or 0.2% of one core at 10 Hz. An earlier probe gave higher figures (0.17 ms and 1.1 µs), so treat this as an order of magnitude. It excludes wakeups, processing, storage and drawing.
 
 **Memory number to display:** use `ri_phys_footprint`. It is believed to match Activity Monitor's "Memory" column [U, V8].
 

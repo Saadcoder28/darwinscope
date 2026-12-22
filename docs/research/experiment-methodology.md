@@ -5,7 +5,7 @@ Status: **frozen**, version 1, 2026-12-22. Workstream: research. Sections 2 to 8
 ## 1. Scope
 
 - **Main study:** adaptive call-stack sampling.
-- **Secondary experiment:** adaptive sampling of process counters. Small, and expected to be negative.
+- **Secondary experiment:** adaptive sampling of process counters. Small. It was expected to be negative, and a trial has since made that less certain (H3).
 
 **Rules for targets**
 
@@ -23,6 +23,8 @@ The report must state that targets cooperate in this way. The results therefore 
 - **H1 (primary).** At equal profiler CPU cost, counter-triggered, confidence-targeted sampling has lower function-profile error than fixed-rate sampling with the same change detection.
 - **H2.** Removing the counter trigger makes it worse on S1 and S4.
 - **H3 (secondary).** Reading all process counters at 10 Hz costs less than 0.5% of one core, which leaves adaptive counter sampling nothing useful to save.
+
+**H3 will probably turn out false.** It was written from a benchmark that read one process over and over, at 0.29 µs per read. A 20-second trial before the freeze read 422 different processes 10 times a second and took 3.6% of one core, or about 8.5 µs per process, with the Mac in normal use. H3 and its limit stay as they were first written, so that the result is judged against the original expectation. If H3 is false, C1 gains weight: it then shows whether spending the same number of reads unevenly would lower the error. It would still not show that adaptive counter sampling is worth its complexity.
 
 ## 3. Workloads
 
@@ -83,7 +85,7 @@ S1 to S4 and L1 never sleep, block or wait for input. The profiler counts sample
 | Missed and false detections | Per minute, and as a share of true changes |
 | Memory | Profiler physical footprint, median and peak |
 | Counter error (C1) | Mean absolute difference between a process's estimated CPU rate and its logged one, in 50 ms steps, averaged over time and processes. A policy's estimate for a step is the mean rate between the two reads around it |
-| Counter cost (H3) | CPU time to read the counters of every process the profiler may read, 10 times a second, over 60 s. Only the total cost and the number of processes are saved |
+| Counter cost (H3) | CPU time to read the counters of every process the profiler may read, 10 times a second, over 60 s. Listing the processes is measured separately and does not count towards H3. Only the total cost and the number of processes are saved |
 
 **Matching detections to changes.** A true change counts as detected by the first detection within 2 s after it and before the next change. Otherwise it is missed. A further detection within 200 ms of another is a repeat, because one change can fall across two 50 ms windows. Every other detection is false. Report repeats separately, and report results by trigger (counters or stacks).
 
@@ -173,6 +175,7 @@ Run `xctrace` Time Profiler and CPU Profiler on S4 only, once Xcode is installed
 - The budget is matched by tuning on each workload. A real profiler does not know its workload in advance, so this shows what the method can do, not what it does untuned.
 - **The saving is small in absolute terms for these targets.** They have one thread and shallow stacks, so even about 790 samples per second costs roughly 1% of a core. At the measured costs the same rate would take about 6% with 125 frames and about 8% with eight threads. Those cases are where adapting could matter, and this study does not test them.
 - The minimum rate was raised after seeing how many of S4's changes are hidden. That used pre-pilot seeds and simulation only.
+- A trial of the H3 measurement was seen before the freeze. H3 was not changed.
 
 ## 11. Changes after the freeze
 

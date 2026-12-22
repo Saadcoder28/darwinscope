@@ -5,7 +5,7 @@ Status: draft 4, 2026-12-22. Workstream: research.
 ## 1. Summary
 
 - **Main study: adaptive call-stack sampling.** Sample a thread's stacks quickly until its profile is precise enough, then slow down. Start again when cheap kernel counters show that its behavior changed.
-- **Secondary experiment: process counters.** They are so cheap to read that adaptive sampling should save almost nothing. A small experiment will test that.
+- **Secondary experiment: process counters.** They looked so cheap to read that adaptive sampling should save almost nothing. A later trial cost far more than expected (section 7). A small experiment will test it.
 - **The idea is not new.** Sembrant et al. (2011) already lowered the sampling rate in stable program phases and raised it at changes, in software, on Linux (section 3). The defensible contribution is narrower: use only the coarse counters that macOS gives to ordinary processes as the trigger, aim for a stated profile precision, and measure the real cost and the missed changes on Apple Silicon.
 - **Targets** are only test programs and synthetic workloads built in this repository.
 - **Evidence so far:** synthetic simulations only. The first design lowered error by 12% to 21% when most changes were visible in counters, and gave no gain when none were. A higher minimum rate gave 13% to 25% on models of the four planned workloads (section 6).
@@ -139,7 +139,9 @@ Code: [`sim/expected_outcome.py`](sim/expected_outcome.py). Raw output: [`sim/re
 
 ## 7. Secondary experiment: process counters
 
-Reading every readable process is already cheap. On the development Mac (Apple M6, macOS 27.2.1, one run, normal use), listing 704 processes took 64 µs and `proc_pid_rusage` had a median of 0.29 µs. For 518 readable processes that is roughly 0.2 ms per sweep:
+**Correction, 2026-12-22.** The estimate below is probably too low. In a 20-second trial, reading 422 processes 10 times a second took 3.6% of one core, about 8.5 µs per process. The estimate came from reading one process repeatedly, which may keep its data in the processor's caches. The planned measurement (H3) will settle it.
+
+The first estimate was that reading every readable process is already cheap. On the development Mac (Apple M6, macOS 27.2.1, one run, normal use), listing 704 processes took 64 µs and `proc_pid_rusage` had a median of 0.29 µs. For 518 readable processes that is roughly 0.2 ms per sweep:
 
 | Sweep rate | Estimated read cost, share of one core |
 | --- | --- |
@@ -149,7 +151,7 @@ Reading every readable process is already cheap. On the development Mac (Apple M
 
 Rates much above 20 Hz are of little use, because of counter freshness.
 
-**Expected result:** negative. An earlier synthetic study ([`sim/allocation_sim.py`](sim/allocation_sim.py), [results](sim/results-synthetic.csv)) found that a square-root split of a fixed budget cut squared error by about 60% when processes varied a lot, and raised it by 4% when they were alike. That saving is worthless if the full sweep costs almost nothing.
+**Expected result when the study was designed:** negative. An earlier synthetic study ([`sim/allocation_sim.py`](sim/allocation_sim.py), [results](sim/results-synthetic.csv)) found that a square-root split of a fixed budget cut squared error by about 60% when processes varied a lot, and raised it by 4% when they were alike. That saving is worthless if the full sweep costs almost nothing, and may matter if it costs several percent.
 
 The experiment is kept small: compare fixed rates with the square-root split on one bursty workload, and report cost and error. The square-root rule follows from error proportional to *v / f* under a cost limit. It is known theory, close to [Azar et al., PNAS 2018](https://www.erichorvitz.com/Crawl_1801519115.full.pdf) on web crawling.
 
@@ -157,7 +159,7 @@ The experiment is kept small: compare fixed rates with the square-root split on 
 
 1. At equal cost, does counter-triggered, confidence-targeted sampling give more accurate function profiles than fixed-rate sampling with the same change detection?
 2. What share of real profile changes is visible in unprivileged macOS counters, and how fast?
-3. Is adaptive sampling of process counters worth its complexity? Expected answer: no.
+3. Is adaptive sampling of process counters worth its complexity? Expected answer at first: no. The trial in section 7 makes that less certain.
 
 If question 1 comes out negative, report it. Question 2 is useful either way.
 
