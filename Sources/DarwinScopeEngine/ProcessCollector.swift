@@ -16,13 +16,18 @@ struct ProcessRates: Equatable {
     var diskWriteBytesPerSecond: Double
     var powerWatts: Double
 
-    /// Nil when no time passed between the readings.
+    /// Nil when no time passed between the readings, or when a counter went backwards: the
+    /// rate is then unknown, and zero would be a false reading.
     init?(from previous: ProcessCounters, to current: ProcessCounters) {
-        guard current.uptimeNanoseconds > previous.uptimeNanoseconds else { return nil }
+        guard current.uptimeNanoseconds > previous.uptimeNanoseconds,
+              current.cpuTimeNanoseconds >= previous.cpuTimeNanoseconds,
+              current.diskReadBytes >= previous.diskReadBytes,
+              current.diskWrittenBytes >= previous.diskWrittenBytes,
+              current.energyNanojoules >= previous.energyNanojoules
+        else { return nil }
         let elapsed = Double(current.uptimeNanoseconds - previous.uptimeNanoseconds)
         func delta(_ counter: KeyPath<ProcessCounters, UInt64>) -> Double {
-            let (now, then) = (current[keyPath: counter], previous[keyPath: counter])
-            return now > then ? Double(now - then) : 0
+            Double(current[keyPath: counter] - previous[keyPath: counter])
         }
         cpuUsage = delta(\.cpuTimeNanoseconds) / elapsed
         diskReadBytesPerSecond = delta(\.diskReadBytes) / elapsed * 1e9
