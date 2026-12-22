@@ -23,6 +23,7 @@ The output has two directories. `main` uses the repeat of every disturbed run, a
 | True shares | CPU time from the last total logged in each phase. Windows of a phase that ended before its first total are left out and counted |
 | Changes near the end | Changes in the last 2 s are left out, because their detection may come after the run |
 | Visible change | Instructions per cycle, over the whole phase, moved by more than 20% |
+| Memory pressure | Reported for each condition: runs and share of time at warning level or above, and the most swap in use. It decides nothing. Runs recorded without it count as unknown |
 | Memory growth (L1) | Difference of two medians from one run. A run shorter than an hour decides nothing |
 | Counter error (C1) | The first 10 s are left out. Every policy may use the last reading, so that each has an estimate up to the end |
 | Bursts cut off by the end (C1) | Assumed to go on at the average pace of that process's finished bursts |

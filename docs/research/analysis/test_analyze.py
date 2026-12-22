@@ -128,6 +128,29 @@ class Statistics(unittest.TestCase):
         self.assertTrue(low < median < high)
 
 
+class MemoryPressure(unittest.TestCase):
+    def test_share_counts_only_measured_seconds(self):
+        run = {"readings": [{"uptimeNanoseconds": t * S, "memoryPressureLevel": level, "swapUsedBytes": t * 1_000_000}
+                            for t, level in ((1, 4), (2, 1), (3, 2), (4, 4), (5, 1), (6, 2))]}
+        self.assertEqual(a.memory_pressure(run, 1 * S, 5 * S), (0.5, 5.0))
+
+    def test_older_runs_are_unknown_and_not_free_of_pressure(self):
+        run = {"readings": [{"uptimeNanoseconds": 2 * S, "footprintBytes": 1}]}
+        self.assertTrue(all(math.isnan(x) for x in a.memory_pressure(run, 0, 5 * S)))
+        with tempfile.TemporaryDirectory() as folder:
+            write_run(Path(folder), "old", "S1", a.BASE, 50, 1, 0.1)
+            write_run(Path(folder), "new", "S1", a.BASE, 50, 2, 0.1)
+            path = Path(folder) / "new.json"
+            record = json.loads(path.read_text())
+            for i, reading in enumerate(record["readings"]):
+                reading.update(memoryPressureLevel=2 if i % 2 else 1, swapUsedBytes=3_000_000)
+            path.write_text(json.dumps(record))
+            rows = a.pressure_rows(a.Results([a.measure(a.read_run(Path(folder) / f"{n}.json")) for n in ("old", "new")]))
+        self.assertEqual(len(rows), 1)
+        self.assertEqual((rows[0]["runs"], rows[0]["runs_with_readings"], rows[0]["runs_under_pressure"]), (2, 1, 1))
+        self.assertAlmostEqual(rows[0]["time_under_pressure_percent"], 100 * 9 / 17)
+
+
 class WholeRun(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()

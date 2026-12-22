@@ -179,4 +179,8 @@ Run `xctrace` Time Profiler and CPU Profiler on S4 only, once Xcode is installed
 
 ## 11. Changes after the freeze
 
-None.
+| Date | Change | Reason |
+| --- | --- | --- |
+| 2026-12-22, before any tuning, pilot or evaluation run | Memory pressure level and swap in use of the whole Mac are recorded: once a second in every run from the pilot on, and every 10 s in a separate log during tuning | A trial met memory pressure at warning level, which the check before each run does not look at. Pressure could shift instructions per cycle, which the method uses as its trigger |
+
+This only adds a measurement. It does not stop, repeat or exclude a run, and no hypothesis, target or criterion changed. The report states how much of the time each condition was under pressure.
