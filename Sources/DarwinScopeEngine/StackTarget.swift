@@ -6,6 +6,8 @@ import MachO
 /// The only programs whose stacks can be sampled. All are built in this repository.
 public enum TestProgram: String, Sendable, CaseIterable {
     case syntheticWorkload = "SyntheticWorkload"
+    case phaseWorkload = "PhaseWorkload"
+    case algorithmWorkload = "AlgorithmWorkload"
 }
 
 public enum StackSamplingError: Error, Sendable, Hashable {
@@ -153,10 +155,10 @@ public final class StackTarget {
         }
     }
 
-    /// Instructions and cycles since the target started, in all its threads.
-    func counters() throws(StackSamplingError) -> (instructions: UInt64, cycles: UInt64) {
+    /// Totals since the target started, over all its threads.
+    func counters() throws(StackSamplingError) -> (instructions: UInt64, cycles: UInt64, cpuNanoseconds: UInt64) {
         switch ProcessTable.usage(pid: pid) {
-        case .success(let usage): return (usage.info.ri_instructions, usage.info.ri_cycles)
+        case .success(let usage): return (usage.info.ri_instructions, usage.info.ri_cycles, usage.counters.cpuTimeNanoseconds)
         case .failure: throw error(KERN_FAILURE)
         }
     }

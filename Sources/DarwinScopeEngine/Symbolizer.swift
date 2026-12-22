@@ -37,12 +37,14 @@ public struct Symbolizer: Sendable {
         }
     }
 
-    /// The function of the program that was running, or that called into a system library.
+    /// The function of the program that was running, or that called into a system library. With
+    /// `candidates`, the innermost one of those, so that helpers count towards their caller.
     /// Cheaper than `frames(of:)`, because it does not look anything up in system libraries.
-    func innermostProgramFunction(of sample: StackSample) -> String? {
+    func innermostProgramFunction(of sample: StackSample, among candidates: Set<String>? = nil) -> String? {
         for (index, address) in sample.addresses.enumerated() {
             let linked = (index == 0 ? address : address &- 1) &- slide
-            if program.text.contains(linked), let function = program.function(at: linked) { return function }
+            if program.text.contains(linked), let function = program.function(at: linked),
+               candidates?.contains(function) ?? true { return function }
         }
         return nil
     }
