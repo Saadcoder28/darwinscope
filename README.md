@@ -25,7 +25,7 @@ DarwinScope reads CPU, memory and process data directly from the Darwin kernel, 
 
 ## Quick start
 
-Requires an Apple Silicon Mac with macOS 15 or later and a Swift 6 toolchain. The Xcode Command Line Tools are enough. So far it has been run on one machine, an Apple M6 with macOS 27.2.1.
+Requires an Apple Silicon Mac with macOS 15 or later and Swift 6.4. The app does not compile with Swift 6.3. The Xcode Command Line Tools are enough. So far it has been run on one machine, an Apple M6 with macOS 27.2.1.
 
 ```sh
 git clone https://github.com/Saadcoder28/darwinscope.git
@@ -115,7 +115,7 @@ GitHub Actions builds and tests the engine on macOS 26 for pull requests that ch
 - Processes that start and exit between two snapshots are not seen.
 - CPU counters can lag by about 10 ms, so very short sampling intervals carry visible error.
 - Core types come from undocumented device data. They are reported as unknown if they disagree with the documented core counts.
-- The app's tests pass, but its live window has not been tested interactively.
+- The app builds and its tests pass with Xcode 27.3 and with the Command Line Tools, but its live window has not been tested interactively.
 
 ## Roadmap
 
