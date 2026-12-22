@@ -6,6 +6,7 @@ import SwiftUI
 struct TimeSeriesChart: View {
     let name: String
     let points: [TimePoint]
+    /// Starts at zero, where the filled area starts too.
     let yDomain: ClosedRange<Double>
     var color: Color = Theme.blue
     let format: (Double) -> String
@@ -33,26 +34,20 @@ struct TimeSeriesChart: View {
         let sizes = Dictionary(grouping: drawn, by: \.segment).mapValues(\.count)
         let hovered = hoverDate.flatMap { points.nearest(to: $0) }
         return Chart {
-            ForEach(drawn) { point in
-                AreaMark(
-                    x: .value("Time", point.x),
-                    yStart: .value(name, yDomain.lowerBound),
-                    yEnd: .value(name, point.y),
-                    series: .value("Segment", point.segment)
-                )
-                .foregroundStyle(color.opacity(0.1))
-                LineMark(
-                    x: .value("Time", point.x),
-                    y: .value(name, point.y),
-                    series: .value("Segment", point.segment)
-                )
-                .foregroundStyle(color)
-                .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
-                // A line needs two points, so a lone one would be invisible.
-                if sizes[point.segment] == 1 {
-                    PointMark(x: .value("Time", point.x), y: .value(name, point.y))
-                        .foregroundStyle(color)
-                }
+            // Whole-series plots: one mark per point costs far more to redraw.
+            AreaPlot(
+                drawn, x: .value("Time", \.x), y: .value(name, \.y), series: .value("Segment", \.segment)
+            )
+            .foregroundStyle(color.opacity(0.1))
+            LinePlot(
+                drawn, x: .value("Time", \.x), y: .value(name, \.y), series: .value("Segment", \.segment)
+            )
+            .foregroundStyle(color)
+            .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+            // A line needs two points, so a lone one would be invisible.
+            ForEach(drawn.filter { sizes[$0.segment] == 1 }) { point in
+                PointMark(x: .value("Time", point.x), y: .value(name, point.y))
+                    .foregroundStyle(color)
             }
             if let hovered {
                 RuleMark(x: .value("Time", hovered.x))
