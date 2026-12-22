@@ -28,11 +28,19 @@ public final class MonitorModel {
         }
     }
 
+    /// Ongoing findings first, the most severe at the top.
+    public private(set) var findings: [Finding] = []
+    /// Names for the processes in `findings`, which may have exited since.
+    public private(set) var findingProcessNames: [ProcessIdentity: String] = [:]
+    /// False when nothing looks for bottlenecks, which is not the same as finding none.
+    public var hasDiagnostics: Bool { detector != nil }
+
     /// Nil when nothing is saved to disk.
     public let savedHistory: SavedHistory?
 
     @ObservationIgnored private let source: any TelemetrySource
     @ObservationIgnored private let inspectionPolicy: InspectionPolicy
+    @ObservationIgnored private var detector: (any FindingDetector)?
     @ObservationIgnored private var session: Task<Void, Never>?
 
     public init(
@@ -40,8 +48,10 @@ public final class MonitorModel {
         interval: Duration = .seconds(1),
         history: TelemetryHistory = TelemetryHistory(),
         inspectionPolicy: InspectionPolicy = .nothing,
-        savedHistory: SavedHistory? = nil
+        savedHistory: SavedHistory? = nil,
+        detector: (any FindingDetector)? = nil
     ) {
+        self.detector = detector
         self.savedHistory = savedHistory
         self.source = source
         self.inspectionPolicy = inspectionPolicy
@@ -100,11 +110,31 @@ public final class MonitorModel {
         latest = snapshot
         history.append(snapshot, keeping: selection)
         savedHistory?.record(snapshot)
+        updateFindings(snapshot)
         if let sample = sample(for: selection) { selectedSample = sample }
+    }
+
+    private func updateFindings(_ snapshot: TelemetrySnapshot) {
+        guard let updated = detector?.add(snapshot) else { return }
+        findings = updated.sorted { lhs, rhs in
+            if lhs.isOngoing != rhs.isOngoing { return lhs.isOngoing }
+            if lhs.isOngoing, lhs.severity != rhs.severity { return lhs.severity.rank > rhs.severity.rank }
+            return (lhs.start, lhs.id) > (rhs.start, rhs.id)
+        }
+        let needed = Set(findings.compactMap(\.process))
+        var names = findingProcessNames.filter { needed.contains($0.key) }
+        for process in snapshot.processes where needed.contains(process.identity) {
+            names[process.identity] = process.name
+        }
+        if names != findingProcessNames { findingProcessNames = names }
     }
 
     private func sample(for identity: ProcessIdentity?) -> ProcessSample? {
         guard let identity else { return nil }
         return latest?.processes.first { $0.identity == identity }
     }
+}
+
+private extension Finding.Severity {
+    var rank: Int { Self.allCases.firstIndex(of: self)! }
 }
