@@ -11,7 +11,7 @@ For: the engine workstream, then the app workstream for what the UI can and cann
 | **[D]** | Stated in Apple documentation or an Apple session. |
 | **[R]** | Reported by a third party. |
 | **[U]** | Inference or general knowledge. Not checked. |
-| **[M]** | Measured by the engine workstream on the development Mac (Apple M6, macOS 27.2.1) on 2026-12-21, and on 2026-12-22 for V17. Single run, not a benchmark. |
+| **[M]** | Measured by the engine workstream on the development Mac (Apple M6, macOS 27.2.1) on 2026-12-21, and on 2026-12-22 for V17 and sampling cost. Single run, not a benchmark. |
 
 **Only items marked [M] have been run on a Mac.** The Mac runs macOS 27, and no macOS 27 kernel source was identified among the published tags, so every other [S] item must still be confirmed there. Section 8 lists the checks (V1 to V17).
 
@@ -121,7 +121,7 @@ The macOS 26 source explains why. A task's right to its own control port is immo
 - Test programs must not opt in to enhanced process hardening, which could block the transfer. [U]
 - The default is a kernel setting that Apple already makes stricter on its other platforms [S], so a later macOS could change it. Report a failed transfer as "stack sampling unavailable".
 
-Not yet tested: Swift test programs, and the cost of sampling this way.
+First cost figures from one release-mode run, with the Mac in normal use: a median of 11.9 µs of profiler CPU per capture for one thread and about 4 frames, with the thread stopped for 11.2 µs [M]. A controlled measurement is still to do, and Swift test programs are not tested.
 
 **The profiler asks for it with `task_for_pid` (not needed).** `task_for_pid` checks uid and credentials, then a security-policy hook, then the access server `taskgated` [S]. Apple documents that:
 
@@ -186,14 +186,14 @@ Record macOS version, build, chip and the raw output for each. The Status column
 | V13 | Run twice as many spinners as cores, compare `ri_runnable_time` with CPU time | Whether the gap tracks contention | M4 | Not run |
 | V14 | `task_for_pid` on our own test program, with the debugger entitlement and local signing | Works, prompt recorded. **Ask the owner before running** | Nothing | Not run. Replaced by V17 |
 | V15 | `/usr/bin/sample` on our own test program | Whether it works without root or a prompt | M4 | Not run |
-| V16 | Repeat V2, V7 and V11 on a hosted CI runner | Which tests must skip in a virtual machine | CI | Not run |
-| V17 | A test program launched by the profiler sends its own task port. List threads, suspend, read registers and one stack frame | All calls succeed without root, prompt or debugger entitlement | M4 | Pass for a C program, with both ways of passing the port. Swift program and sampling cost open |
+| V16 | Repeat V2, V7 and V11 on a hosted CI runner | Which tests must skip in a virtual machine | CI | Partly. Instructions and cycles read zero, so tests that need them must skip |
+| V17 | A test program launched by the profiler sends its own task port. List threads, suspend, read registers and one stack frame | All calls succeed without root, prompt or debugger entitlement | M4 | Pass for a C program, with both ways of passing the port. Swift program and controlled cost measurement open |
 
 ## 9. CI limits
 
 GitHub's standard arm64 macOS runners are 3-core M1 virtual machines with 7 GB of memory. They are free for public repositories, while private repositories draw on included minutes ([GitHub](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)). [D]
 
-Use CI for builds and logic tests only. Counter availability inside the virtual machine is unverified: Apple's kernel notes say cycle and instruction counts are limited to non-virtualized devices [S]. **No benchmark result should come from CI.**
+Use CI for builds and logic tests only. Instructions and cycles read zero on these runners, as reported by the engine workstream on 2026-12-22. That agrees with Apple's kernel notes, which limit those counts to non-virtualized devices [S]. **No benchmark result should come from CI.**
 
 ## Sources
 

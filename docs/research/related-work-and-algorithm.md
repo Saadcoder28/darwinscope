@@ -1,6 +1,6 @@
 # Related work and algorithm choice
 
-Status: draft 2, 2026-12-21. Workstream: research.
+Status: draft 3, 2026-12-22. Workstream: research.
 
 ## 1. Summary
 
@@ -59,7 +59,7 @@ For each target thread:
 
 1. **Sample fast** at the maximum rate after a start or a detected change.
 2. **Stop when precise enough.** After *n* independent samples, a function with true time share *p* has standard error √(p(1−p)/n). Once *n* reaches a target N, drop to a minimum rate.
-3. **Watch cheap counters** every 50 ms: instructions per cycle, CPU time and context switches. A clear shift discards the old samples and returns to step 1.
+3. **Watch a cheap counter** every 50 ms: instructions per cycle. A shift of more than 20% discards the old samples and returns to step 1.
 4. **Check the stacks too.** The minimum-rate samples are tested against the stored profile, to catch changes that counters miss.
 
 Other rules:
@@ -69,6 +69,14 @@ Other rules:
 - Enforce a hard CPU budget outside the policy.
 
 **Counter access.** Instructions and cycles are public per process, not per thread. The per-thread version is in a private header, so this study does not use it. A multithreaded target therefore gets one trigger for all its threads, which will blur changes. Test programs start single-threaded.
+
+**Why instructions per cycle only.** An earlier draft also listed CPU time and context switches. They are left out, for these reasons:
+
+- **Not tested.** The simulation in section 6 used instructions per cycle alone, so its results do not support any other trigger.
+- **CPU time is too coarse here.** It can lag by up to 10.7 ms, which is about 21% of a 50 ms window. That alone could cross a 20% threshold. The test programs also never idle, so their CPU time should carry little information about a phase change. Instructions and cycles should lag together, which matters less for their ratio (not measured).
+- **Context switches are affected by the profiler.** Suspending a running thread switches it out, so the count should rise with the sampling rate that it is meant to control. Load from other processes changes it too.
+
+The cost is that changes which move only CPU time or context switches must be caught by the stack test. CPU time could matter for programs that wait, which this study does not cover. Raw counters are recorded in every window, so another trigger can be studied later as exploratory work.
 
 **Counter freshness.** Counters lagged by up to 10.7 ms on the development Mac, so a 50 ms window is close to the shortest sensible one.
 
