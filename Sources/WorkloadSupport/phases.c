@@ -107,7 +107,9 @@ int wl_run(const wl_function *functions, int count, uint64_t seed, bool steady) 
         unit_ns[i] = calibrate(&functions[i]);
         printf(" %s", functions[i].name);
     }
-    printf("\nclock %.1f\n", clock_cost());
+    printf("\nclock %.1f\nunit", clock_cost());
+    for (int i = 0; i < count; i++) printf(" %.2f", unit_ns[i]);
+    printf("\n");
     fflush(stdout);
     if (ds_hand_over_task() != KERN_SUCCESS) {
         fprintf(stderr, "This program must be launched by the profiler.\n");

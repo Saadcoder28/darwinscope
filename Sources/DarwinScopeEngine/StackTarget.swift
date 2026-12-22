@@ -155,6 +155,9 @@ public final class StackTarget {
         }
     }
 
+    /// CPU time since the target started. The kernel updates it late, by up to about 11 ms.
+    public func cpuNanoseconds() throws(StackSamplingError) -> UInt64 { try counters().cpuNanoseconds }
+
     /// Totals since the target started, over all its threads.
     func counters() throws(StackSamplingError) -> (instructions: UInt64, cycles: UInt64, cpuNanoseconds: UInt64) {
         switch ProcessTable.usage(pid: pid) {

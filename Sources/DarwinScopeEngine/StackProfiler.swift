@@ -23,6 +23,17 @@ public struct ProfileWindow: Sendable, Hashable, Codable {
     public var profilerNanoseconds: UInt64
     /// Set when the policy decided that the target's behaviour changed.
     public var change: DetectedChange?
+
+    /// Below this, about 1 ms of work, the ratio of the counters is mostly noise.
+    private static let minimumCycles: UInt64 = 4_000_000
+
+    /// What a policy gets to see of this window, live and in replay.
+    public var forPolicy: PolicyWindow {
+        PolicyWindow(
+            functions: samples.map(\.function),
+            instructionsPerCycle: cycles >= Self.minimumCycles ? Double(instructions) / Double(cycles) : nil
+        )
+    }
 }
 
 /// Samples a target on a schedule that a policy adjusts after every window.
@@ -88,24 +99,22 @@ public final class StackProfiler {
             let instructions = current.instructions &- counters.instructions, cycles = current.cycles &- counters.cycles
             let targetTime = current.cpuNanoseconds &- counters.cpuNanoseconds
             counters = current
-            let change = policy.observe(PolicyWindow(
-                functions: samples.map(\.function),
-                instructionsPerCycle: cycles >= Self.minimumCycles ? Double(instructions) / Double(cycles) : nil
-            ))
+            // The times and the change follow once the policy has done its part, which costs time too.
+            var window = ProfileWindow(
+                endUptimeNanoseconds: 0, durationNanoseconds: 0, rate: rate, samples: samples,
+                instructions: instructions, cycles: cycles, targetNanoseconds: targetTime, profilerNanoseconds: 0
+            )
+            window.change = policy.observe(window.forPolicy)
             let now = Clock.uptimeNanoseconds(), cpuNow = Clock.threadCPUNanoseconds()
+            window.endUptimeNanoseconds = now
+            window.durationNanoseconds = now - start
+            window.profilerNanoseconds = cpuNow - cpu
             budget.add(wallNanoseconds: now - start, cpuNanoseconds: cpuNow - cpu, samples: samples.count)
-            onWindow(ProfileWindow(
-                endUptimeNanoseconds: now, durationNanoseconds: now - start, rate: rate, samples: samples,
-                instructions: instructions, cycles: cycles, targetNanoseconds: targetTime,
-                profilerNanoseconds: cpuNow - cpu, change: change
-            ))
+            onWindow(window)
             cpu = cpuNow
             start = now
         }
     }
-
-    /// Below this, about 1 ms of work, the ratio of the counters is mostly noise.
-    private static let minimumCycles: UInt64 = 4_000_000
 
     private static func gap(_ rate: Double) -> UInt64 {
         SampleGap.nanoseconds(rate: rate, uniform: .random(in: 0..<1))
