@@ -6,7 +6,7 @@ A native system profiler and performance observability engine for macOS on Apple
 
 DarwinScope reads CPU, memory and process data directly from the Darwin kernel, without root access or third-party dependencies. It treats measurement quality as a feature: it reports what each snapshot cost to collect, shows gaps as gaps, and never presents a refused reading as zero.
 
-> **Status: early development.** The command-line tool and the app both show live data from the Mac they run on. The engine can also read raw call stacks from this repository's own test programs. Adaptive sampling is not built yet. So far only the history store and the cost of a stack sample have been measured, in single runs that are not controlled benchmarks.
+> **Status: early development.** The command-line tool and the app both show live data from the Mac they run on. The engine can also read raw call stacks from this repository's own test programs. Adaptive sampling runs on a synthetic program but has not been evaluated. So far only the history store and the cost of a stack sample have been measured, in single runs that are not controlled benchmarks.
 
 ## What works today
 
@@ -21,7 +21,7 @@ DarwinScope reads CPU, memory and process data directly from the Darwin kernel, 
 | History saved to disk | Storage module built and tested, not yet used by the app or `dscope` |
 | Call-stack sampling | Stacks with function names for this repository's own test programs, as a library. Not in `dscope` or the app yet |
 | Bottleneck detection | Planned |
-| Adaptive sampling | Designed and simulated, not implemented |
+| Adaptive sampling | Policies and a profiler that follows them, tested on a synthetic program. Not evaluated yet |
 
 ## Quick start
 
@@ -68,6 +68,7 @@ The app's views and state depend only on a small shared interface, not on the en
 | [`Sources/DarwinScopeTelemetry`](Sources/DarwinScopeTelemetry) | Snapshot types and the `TelemetrySource` protocol. Makes no system calls |
 | [`Sources/DarwinScopeEngine`](Sources/DarwinScopeEngine) | Collectors, scheduling, thread inspection and stack capture |
 | [`Sources/DarwinScopeStore`](Sources/DarwinScopeStore) | Aggregated history in a local SQLite database |
+| [`Sources/SamplingPolicies`](Sources/SamplingPolicies) | Fixed and adaptive sampling policies. Pure functions, no system calls |
 | [`Sources/CDarwinShim`](Sources/CDarwinShim) | C code for launching a test program and reading its stacks |
 | [`Sources/dscope`](Sources/dscope) | Command-line tool |
 | [`Sources/SyntheticWorkload`](Sources/SyntheticWorkload) | Test program with a known split of CPU time |
