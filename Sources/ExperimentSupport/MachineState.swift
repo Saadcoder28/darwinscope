@@ -99,32 +99,32 @@ final class Monitor: @unchecked Sendable {
         var footprintBytes: UInt64
     }
 
+    private let writer: LineWriter<Reading>
     private let lock = NSLock()
-    private var readings: [Reading] = []
     private var isStopped = false
 
-    init() {
+    init(_ file: URL) throws {
+        writer = try LineWriter(file)
         Thread.detachNewThread { [self] in
             var load = SystemLoad()
-            while true {
+            repeat {
                 Thread.sleep(forTimeInterval: 1)
+            } while autoreleasepool {
                 let reading = Reading(
                     uptimeNanoseconds: clock_gettime_nsec_np(CLOCK_UPTIME_RAW), systemLoad: load.next(),
                     isThermallyNominal: MachineState.isThermallyNominal, footprintBytes: MachineState.footprintBytes
                 )
-                let stopped = lock.withLock {
-                    if !isStopped { readings.append(reading) }
-                    return isStopped
+                return lock.withLock {
+                    if !isStopped { writer.append(reading) }
+                    return !isStopped
                 }
-                if stopped { return }
             }
         }
     }
 
-    func stop() -> [Reading] {
-        lock.withLock {
-            isStopped = true
-            return readings
-        }
+    /// Returns once every reading is in the file.
+    func stop() throws {
+        lock.withLock { isStopped = true }
+        try writer.finish()
     }
 }

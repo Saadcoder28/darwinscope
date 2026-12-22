@@ -3,7 +3,7 @@ import Testing
 @testable import ExperimentSupport
 
 struct PlanTests {
-    @Test(arguments: [(Stage.trace, 20), (.floor, 4), (.baseline, 24), (.verify, 36), (.pilot, 12), (.first, 170), (.second, 80)])
+    @Test(arguments: [(Stage.trace, 20), (.floor, 4), (.baseline, 24), (.verify, 36), (.pilot, 12), (.first, 170), (.second, 80), (.sustained, 1)])
     func stagesHaveTheRunsOfTheMethodology(stage: Stage, count: Int) {
         let runs = stage.runs
         #expect(runs.count == count)

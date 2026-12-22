@@ -78,6 +78,8 @@ public enum Stage: String, Sendable, CaseIterable {
     /// Tuning: do the chosen targets cost what the baseline costs?
     case verify
     case pilot, first, second
+    /// L1: S4 for an hour, to look for a leak.
+    case sustained
     /// Two short blocks to try out the tools, on seeds that no experiment uses.
     case trial
 
@@ -88,6 +90,7 @@ public enum Stage: String, Sendable, CaseIterable {
         case .baseline, .verify: 5006...5008
         case .pilot: 6001...6003
         case .first, .second: 1001...1010
+        case .sustained: 7001...7001
         case .trial: 9101...9102
         }
     }
@@ -108,9 +111,14 @@ public enum Stage: String, Sendable, CaseIterable {
         case .pilot: return each(visible, [.fixedSegments, .targetCounters], [middle])
         case .first: return each(Workload.allCases, PolicyKind.allCases, [middle]) + [Condition(.s3, nil, 0)]
         case .second: return each(visible, [.fixedSegments, .targetCounters], [25, 100])
+        case .sustained: return [Condition(.s4, .targetCounters, middle)]
         case .trial: return each([.s1, .s4], [.fixedSegments, .targetCounters], [middle]) + [Condition(.s3, nil, 0)]
         }
     }
+
+    /// The measured part, which comes after a warm-up of 10 s.
+    public var measuredSeconds: Int { self == .sustained ? 3600 : 120 }
+    public var repeatsDisturbedRuns: Bool { self != .sustained }
 
     /// Random order within each block, the same every time, so that a stopped session can go on.
     public var runs: [PlannedRun] {
