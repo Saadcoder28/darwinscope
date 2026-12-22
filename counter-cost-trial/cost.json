@@ -1,0 +1,8 @@
+{
+  "intervalSeconds" : 0.1,
+  "listingNanoseconds" : 103079380,
+  "processes" : 421.53,
+  "readingNanoseconds" : 716764961,
+  "rounds" : 200,
+  "wallNanoseconds" : 20010023792
+}
