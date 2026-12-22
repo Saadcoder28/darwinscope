@@ -13,6 +13,11 @@ import Testing
         #expect(Format.watts(nil) == Format.unavailable)
     }
 
+    @Test func zeroIsWrittenAsANumber() {
+        #expect(Format.bytes(0).contains("0"))
+        #expect(Format.bytesPerSecond(0).contains("0"))
+    }
+
     @Test func cpuTime() {
         #expect(Format.cpuTime(nanoseconds: 0) == "0:00.00")
         #expect(Format.cpuTime(nanoseconds: 61_230_000_000) == "1:01.23")

@@ -4,7 +4,9 @@ The SwiftUI app, kept in its own package so the engine at the repository root bu
 SwiftUI. It sees the engine only through the `DarwinScopeTelemetry` interfaces.
 
 ```bash
-App/Scripts/swift.sh test
+App/Scripts/swift.sh test             # build and test
+App/Scripts/swift.sh run DarwinScope  # run from the terminal
+App/Scripts/bundle.sh                 # build App/.build/DarwinScope.app
 ```
 
 The script also works without Xcode: it selects a macOS 26 SDK, because the 27 SDK's `@State`
@@ -25,3 +27,19 @@ Rules the views rely on:
 - A value that was not measured is `nil` and shown as "—", never as zero.
 - A dropped snapshot, a pause or an interval change breaks the chart line.
 - A process is identified by PID and start time, because PIDs are reused.
+
+## Interface (`DarwinScopeUI`)
+
+`RootView` holds the sidebar, the sampling controls and a banner that stays up while the data is
+invented. `TimeSeriesChart` is the shared chart: one series, a crosshair on hover, gaps where
+nothing was measured.
+
+Accessibility rules:
+
+- Every tile, meter and chart has a spoken label and value. Charts read out the latest, lowest
+  and highest values.
+- Status is an icon and a word, never color alone.
+- Light and dark colors are chosen separately. Text never takes a series color.
+
+`RenderingTests` draws each screen offscreen in both appearances and fails if one is blank. It
+does not judge the layout. To look at the images, set `DARWINSCOPE_RENDER_DIR` to a folder.
