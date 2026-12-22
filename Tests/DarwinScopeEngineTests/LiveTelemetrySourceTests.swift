@@ -51,7 +51,9 @@ import Testing
 
     @Test(.timeLimit(.minutes(1))) func deliversCompleteSnapshots() async throws {
         var snapshots: [TelemetrySnapshot] = []
-        for await snapshot in source.snapshots(configuration: SamplingConfiguration(interval: .milliseconds(300))) {
+        // Room for all of them: other tests can keep a small machine too busy to read each one in time.
+        let configuration = SamplingConfiguration(interval: .milliseconds(300), bufferCapacity: 100)
+        for await snapshot in source.snapshots(configuration: configuration) {
             snapshots.append(snapshot)
             if snapshots.count == 3 { break }
         }
