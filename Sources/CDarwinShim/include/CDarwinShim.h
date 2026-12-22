@@ -23,8 +23,9 @@ int ds_launch(const char *path, char *const argv[], int output_fd, uint32_t time
 
 // Suspends one thread, records its return addresses, innermost first, and resumes it. Does not
 // allocate while the thread is suspended. A function that has not yet set up its frame hides its
-// caller.
+// caller. Then the caller's address is in *link, the link register, or 0 if that could not be read.
+// In a function that has made calls of its own, *link usually points into the function itself.
 kern_return_t ds_capture_stack(mach_port_t task, thread_act_t thread, uint64_t *frames,
-                               uint32_t capacity, uint32_t *count, uint64_t *suspended_ns);
+                               uint32_t capacity, uint32_t *count, uint64_t *link, uint64_t *suspended_ns);
 
 #endif

@@ -61,6 +61,16 @@ extension LiveTargetTests {
             #expect(compared > 0)
         }
 
+        /// S4 spends much of its time in small library routines without a frame of their own, which
+        /// hide the timed function that called them. This seed uses algorithm_count a lot, where it
+        /// once cost 13 of 79 percentage points.
+        @Test func timeInLibrariesCountsForTheCaller() throws {
+            let result = try profile(.algorithmWorkload, ["9102"], seconds: 5)
+            let samples = result.windows.flatMap(\.samples)
+            try #require(samples.count >= 200)
+            #expect(Double(samples.count { $0.function == 0 }) / Double(samples.count) < 0.02)
+        }
+
         /// The premise of the experiment: S1 shows its phase changes in the counters and S2 does not.
         @Test(.enabled("Virtual machines have no counters") { try Sysctl.integer("kern.hv_vmm_present") == 0 })
         func onlyVisiblePhasesMoveTheCounters() throws {

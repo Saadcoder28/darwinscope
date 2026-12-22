@@ -30,23 +30,34 @@ public struct Symbolizer: Sendable {
     }
 
     public func frames(of sample: StackSample) -> [StackFrame] {
-        sample.addresses.enumerated().map { index, address in
+        var frames = sample.addresses.enumerated().map { index, address in
             // A return address points after the call, which can be past the end of a function
             // that ends with one. The innermost address is the instruction itself.
             frame(at: address, lookingUp: index == 0 ? address : address &- 1)
         }
+        // The caller that a function without a frame hides. After a call of its own, a function's
+        // link register points into itself, and before one it repeats the address on the stack.
+        if sample.linkAddress != 0, let innermost = frames.first, sample.addresses.dropFirst().first != sample.linkAddress {
+            let caller = frame(at: sample.linkAddress, lookingUp: sample.linkAddress &- 1)
+            if let name = caller.function, name != innermost.function { frames.insert(caller, at: 1) }
+        }
+        return frames
     }
 
     /// The function of the program that was running, or that called into a system library. With
     /// `candidates`, the innermost one of those, so that helpers count towards their caller.
     /// Cheaper than `frames(of:)`, because it does not look anything up in system libraries.
     func innermostProgramFunction(of sample: StackSample, among candidates: Set<String>? = nil) -> String? {
-        for (index, address) in sample.addresses.enumerated() {
-            let linked = (index == 0 ? address : address &- 1) &- slide
-            if program.text.contains(linked), let function = program.function(at: linked),
-               candidates?.contains(function) ?? true { return function }
+        func function(at target: UInt64) -> String? {
+            let linked = target &- slide
+            guard program.text.contains(linked), let function = program.function(at: linked),
+                  candidates?.contains(function) ?? true else { return nil }
+            return function
         }
-        return nil
+        guard let innermost = sample.addresses.first else { return nil }
+        // The link register second: an outdated one nearly always points into the innermost function.
+        return function(at: innermost) ?? function(at: sample.linkAddress &- 1)
+            ?? sample.addresses.dropFirst().lazy.compactMap { function(at: $0 &- 1) }.first
     }
 
     private func frame(at address: UInt64, lookingUp target: UInt64) -> StackFrame {
