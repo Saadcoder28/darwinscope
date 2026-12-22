@@ -17,8 +17,16 @@ let package = Package(
             dependencies: [.product(name: "DarwinScopeTelemetry", package: "darwinscope")]
         ),
         .target(name: "DarwinScopeUI", dependencies: ["DarwinScopeAppCore"]),
-        .executableTarget(name: "DarwinScope", dependencies: ["DarwinScopeUI"]),
+        // The only target that links the engine, so nothing else can read the system.
+        .executableTarget(
+            name: "DarwinScope",
+            dependencies: ["DarwinScopeUI", .product(name: "DarwinScopeEngine", package: "darwinscope")]
+        ),
         .testTarget(name: "DarwinScopeAppCoreTests", dependencies: ["DarwinScopeAppCore"]),
         .testTarget(name: "DarwinScopeUITests", dependencies: ["DarwinScopeUI"]),
+        .testTarget(
+            name: "LiveDataTests",
+            dependencies: ["DarwinScopeAppCore", .product(name: "DarwinScopeEngine", package: "darwinscope")]
+        ),
     ]
 )
