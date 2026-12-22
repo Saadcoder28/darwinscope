@@ -64,13 +64,13 @@ struct MachTimebase: Sendable {
     }
 }
 
-enum Clock {
+public enum Clock {
     /// Monotonic time that stops during system sleep.
     static func uptimeNanoseconds() -> UInt64 { clock_gettime_nsec_np(CLOCK_UPTIME_RAW) }
     static func threadCPUNanoseconds() -> UInt64 { clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) }
 
     /// Blocks the thread until the given uptime. Returns at once if that has passed.
-    static func wait(until uptimeNanoseconds: UInt64) {
+    public static func wait(until uptimeNanoseconds: UInt64) {
         let remaining = uptimeNanoseconds.subtractingReportingOverflow(self.uptimeNanoseconds())
         guard !remaining.overflow else { return }
         let timebase = MachTimebase.system

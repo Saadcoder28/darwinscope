@@ -20,6 +20,9 @@ swift build -c release
 | 6. Pilot | `run pilot <data> --tuned Experiments/tuned.json` | 12 | 0.5 |
 | 7. First pass | `run first <data> --tuned Experiments/tuned.json` | 170 | 7.7 |
 | 8. Second pass | `run second <data> --tuned Experiments/tuned.json` | 80 | 3.6 |
+| 9. One hour of S4 (L1) | `run sustained <data> --tuned Experiments/tuned.json` | 1 | 1.0 |
+| 10. Bursty processes (C1) | `bursts <data>` | 3 | 0.1 |
+| 11. Cost of reading all counters (H3) | `counter-cost <data>` | 1 | 0.03 |
 
 - `<data>` must lie outside the git checkout, for example in `../experiment-data`. Inside it, the new files would count as uncommitted changes, and the runner would refuse to start.
 - `verify` skips target sample counts that an earlier round has checked. After round 3, `choose … --round 3` keeps the closest count that was checked in any round, and prints how far off it was.
@@ -27,7 +30,6 @@ swift build -c release
 - Before each run, six 5-second readings of system CPU in a row must be below 5% with a nominal thermal state. After 10 minutes without that, the session stops.
 - To go on after a stop, repeat the command. Finished runs are kept. What a cut-off run left behind moves to `interrupted-<time>/`.
 - `run trial <data> --tuned <file> --seconds 4 --no-wait` tries out the tools in about a minute, on seeds that no experiment uses.
-- The workloads L1 and C1 are not supported yet.
 
 ## Data
 
@@ -57,3 +59,14 @@ Each stage has a directory in `<data>`; `verify` has one per round. All times ar
 **`<run>.log`**: what the workload says it really did. [`WorkloadSupport.h`](../Sources/WorkloadSupport/include/WorkloadSupport.h) describes the lines. A phase starts at its `begin` line. The last line can be cut off, because the workload is killed at the end.
 
 A disturbed run is repeated once at the end of its block, as `<run>-repeat`. Both stay.
+
+### The second experiment
+
+`bursts/` holds two files for each seed, from 50 processes of our own `BurstWorkload`:
+
+- **`C1-<seed>.log`**: one line per event. `process <number> <pid> <mean burst>` comes first, then `burst` and `pause` lines with the number, the time and the process's own CPU time when a burst starts and ends.
+- **`C1-<seed>.reads.jsonl`**: one line per 50 ms round, with the time of each reading and the CPU time since the process started, in the order of the process numbers. The kernel updates that counter late, by up to about 11 ms.
+
+`C1-<seed>.quiet.json` holds the readings of the quiet check. It is written last, so a seed without it is incomplete.
+
+`counter-cost/cost.json` has totals only: the CPU time spent on reading, the mean number of processes, and separately the CPU time for listing the processes once a second. It names no process.

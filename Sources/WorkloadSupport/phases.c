@@ -14,31 +14,20 @@ static const double block_ns = 5e6;
 static uint64_t uptime(void) { return clock_gettime_nsec_np(CLOCK_UPTIME_RAW); }
 static uint64_t cpu_clock(void) { return clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID); }
 
-// SplitMix64: small, and the same sequence for a seed on every system.
-static uint64_t next(uint64_t *state) {
-    uint64_t z = (*state += 0x9e3779b97f4a7c15ULL);
-    z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ULL;
-    z = (z ^ (z >> 27)) * 0x94d049bb133111ebULL;
-    return z ^ (z >> 31);
-}
-
-// In (0, 1), never exactly 0, so that its logarithm is finite.
-static double uniform(uint64_t *state) { return ((double)(next(state) >> 11) + 0.5) * 0x1p-53; }
-
 static double normal(uint64_t *state) {
-    double radius = sqrt(-2 * log(uniform(state)));
-    return radius * cos(2 * M_PI * uniform(state));
+    double radius = sqrt(-2 * log(wl_uniform(state)));
+    return radius * cos(2 * M_PI * wl_uniform(state));
 }
 
 // Marsaglia and Tsang's method, with their correction for shapes below 1.
 static double gamma_sample(uint64_t *state, double shape) {
-    if (shape < 1) return gamma_sample(state, shape + 1) * pow(uniform(state), 1 / shape);
+    if (shape < 1) return gamma_sample(state, shape + 1) * pow(wl_uniform(state), 1 / shape);
     double d = shape - 1.0 / 3, c = 1 / sqrt(9 * d);
     for (;;) {
         double x = normal(state), v = 1 + c * x;
         if (v <= 0) continue;
         v = v * v * v;
-        if (log(uniform(state)) < 0.5 * x * x + d - d * v + d * log(v)) return d * v;
+        if (log(wl_uniform(state)) < 0.5 * x * x + d - d * v + d * log(v)) return d * v;
     }
 }
 
@@ -46,7 +35,7 @@ static double gamma_sample(uint64_t *state, double shape) {
 static void draw_shares(uint64_t *state, const wl_function *functions, int count, bool steady,
                         double *weight, double *shares) {
     // Low values give most of the time to a few functions, 1 spreads it out.
-    double concentration = steady ? 0.3 : pow(10, 1.5 * (uniform(state) - 1));
+    double concentration = steady ? 0.3 : pow(10, 1.5 * (wl_uniform(state) - 1));
     double total[2] = {0, 0};
     for (int i = 0; i < count; i++) {
         // The small addition keeps a group from summing to zero.
@@ -54,7 +43,7 @@ static void draw_shares(uint64_t *state, const wl_function *functions, int count
         total[functions[i].group] += shares[i];
     }
     double previous = *weight;
-    do { *weight = uniform(state); } while (!steady && previous >= 0 && fabs(*weight - previous) < 0.3);
+    do { *weight = wl_uniform(state); } while (!steady && previous >= 0 && fabs(*weight - previous) < 0.3);
     for (int i = 0; i < count; i++) {
         int group = functions[i].group;
         double of_group = total[0] == 0 || total[1] == 0 ? 1 : group ? *weight : 1 - *weight;
@@ -139,7 +128,7 @@ int wl_run(const wl_function *functions, int count, uint64_t seed, bool steady) 
             // Adopted by launchd: the profiler is gone.
             if (getppid() == 1) return 0;
             for (int i = count - 1; i > 0; i--) {
-                int other = (int)(next(&orders) % (uint64_t)(i + 1)), swap = order[i];
+                int other = (int)(wl_next(&orders) % (uint64_t)(i + 1)), swap = order[i];
                 order[i] = order[other];
                 order[other] = swap;
             }
