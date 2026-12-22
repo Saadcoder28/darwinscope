@@ -20,6 +20,7 @@ DarwinScope reads CPU, memory and process data directly from the Darwin kernel, 
 | Live charts | Working, in the app |
 | Bottleneck detection | Working in `dscope`: busy cores, memory pressure, growing swap, and processes with lasting CPU use, disk use or memory growth. Not in the app yet |
 | History saved to disk | Working: total CPU, memory and swap for up to 30 days, in the app and with `dscope --save`, which also records the largest processes |
+| Session reports | Export from the app as a Markdown summary, or as JSON with every reading |
 | Call-stack sampling | Stacks with function names for this repository's own test programs, as a library. Not in `dscope` or the app yet |
 | Adaptive sampling | Policies and a profiler that follows them, tried on our own test programs. Not evaluated yet |
 | Controlled experiments | Design fixed, and runner and analysis script tested on short trials. No tuning or evaluation run yet |
@@ -131,6 +132,8 @@ GitHub Actions builds and tests the engine and the app on macOS 26 for pull requ
 
 - Everything stays on the Mac. There is no network code.
 - On live data, the app saves total CPU, memory and swap use to `~/Library/Application Support/DarwinScope`, in a file that only the user's own account can read. It saves no process names. The History screen can delete everything.
+- `dscope --save` also records the names and paths of the largest processes, but only in the file that the user names. Only that user's account can read it.
+- Exported reports leave out process names unless the user includes them.
 - DarwinScope does not need root, private entitlements or changes to System Integrity Protection.
 - The app cannot read the threads of any process on live data. `dscope --pid` reads only the process it is given.
 - Stack sampling accepts only test programs from this repository that DarwinScope launched itself. Each one hands over access to itself, so other processes stay out of reach and no administrator approval is needed.
@@ -142,11 +145,12 @@ GitHub Actions builds and tests the engine and the app on macOS 26 for pull requ
 - CPU counters can lag by about 10 ms, so very short sampling intervals carry visible error.
 - Core types come from undocumented device data. They are reported as unknown if they disagree with the documented core counts.
 - Stack sampling has been tried on C and Swift test programs from this repository only. It needs code built with frame pointers.
-- VoiceOver and chart hover have not been checked by hand on live data.
+- Bottleneck limits are judgement, not measured. High use can be real work, such as a build, and the rules cannot tell the difference.
+- VoiceOver, chart hover and report export have not been checked by hand on live data.
 
 ## Roadmap
 
-1. History on disk in `dscope` (done in the app)
-2. Controlled experiments on adaptive sampling, published with raw data
-3. Bottleneck detection, and stack sampling in `dscope` or the app
+1. Controlled experiments on adaptive sampling, published with raw data
+2. Bottleneck detection in the app
+3. Stack sampling in `dscope` or the app
 4. Later: [hardware diagnostics and automated system validation](docs/roadmap.md)
