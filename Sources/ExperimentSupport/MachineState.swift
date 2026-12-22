@@ -40,6 +40,22 @@ public enum MachineState {
 
     public static var isThermallyNominal: Bool { ProcessInfo.processInfo.thermalState == .nominal }
 
+    /// 1 is normal, 2 warning and 4 critical. Nil when it cannot be read.
+    static var memoryPressureLevel: Int32? {
+        var level: Int32 = 0
+        return read("kern.memorystatus_vm_pressure_level", into: &level) ? level : nil
+    }
+
+    static var swapUsedBytes: UInt64? {
+        var usage = xsw_usage()
+        return read("vm.swapusage", into: &usage) ? usage.xsu_used : nil
+    }
+
+    private static func read<T>(_ name: String, into value: inout T) -> Bool {
+        var size = MemoryLayout<T>.size
+        return sysctlbyname(name, &value, &size, nil, 0) == 0 && size == MemoryLayout<T>.size
+    }
+
     /// Physical memory of this process.
     static var footprintBytes: UInt64 {
         var info = rusage_info_v0()
@@ -97,6 +113,9 @@ final class Monitor: @unchecked Sendable {
         var isThermallyNominal: Bool
         /// Memory of the process that runs the profiler.
         var footprintBytes: UInt64
+        /// Of the whole system. They decide nothing. Missing in runs recorded before they were added.
+        var memoryPressureLevel: Int32?
+        var swapUsedBytes: UInt64?
     }
 
     private let writer: LineWriter<Reading>
@@ -112,7 +131,8 @@ final class Monitor: @unchecked Sendable {
             } while autoreleasepool {
                 let reading = Reading(
                     uptimeNanoseconds: clock_gettime_nsec_np(CLOCK_UPTIME_RAW), systemLoad: load.next(),
-                    isThermallyNominal: MachineState.isThermallyNominal, footprintBytes: MachineState.footprintBytes
+                    isThermallyNominal: MachineState.isThermallyNominal, footprintBytes: MachineState.footprintBytes,
+                    memoryPressureLevel: MachineState.memoryPressureLevel, swapUsedBytes: MachineState.swapUsedBytes
                 )
                 return lock.withLock {
                     if !isStopped { writer.append(reading) }
