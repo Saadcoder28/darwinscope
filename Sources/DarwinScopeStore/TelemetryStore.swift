@@ -63,6 +63,9 @@ public actor TelemetryStore {
     private static func prepareSchema(_ database: Database) throws {
         let version = try database.run("PRAGMA user_version") { $0.integer(0) }.first ?? 0
         guard version <= schemaVersion else { throw StoreError.newerSchema(version: version) }
+        // Never add tables to another program's database.
+        let tables = try database.run("SELECT count(*) FROM sqlite_schema") { $0.integer(0) }.first ?? 0
+        guard version > 0 || tables == 0 else { throw StoreError.notAHistory }
         // With a write-ahead log and NORMAL, a power cut can lose the last writes but cannot
         // corrupt the file. That is a fair trade for telemetry.
         try database.execute("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA secure_delete = ON;")

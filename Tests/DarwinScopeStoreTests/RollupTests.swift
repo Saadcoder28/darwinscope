@@ -4,6 +4,14 @@ import Foundation
 import Testing
 
 @Suite struct RollupTests {
+    @Test func combinesPeriodsByTheTimeTheyCover() {
+        let short = Rollup(mean: 1, minimum: 0, maximum: 2, coveredNanoseconds: 1)
+        let long = Rollup(mean: 5, minimum: 4, maximum: 9, coveredNanoseconds: 3)
+        #expect(short.combined(with: long) == Rollup(mean: 4, minimum: 0, maximum: 9, coveredNanoseconds: 4))
+        let empty = Rollup(mean: 1, minimum: 1, maximum: 1, coveredNanoseconds: 0)
+        #expect(empty.combined(with: empty) == empty)
+    }
+
     @Test func meanIsWeightedByTime() {
         var rollup = Rollup(1, for: 900)
         rollup.add(0, for: 100)
