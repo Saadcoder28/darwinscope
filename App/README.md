@@ -28,6 +28,13 @@ Rules the views rely on:
 - A dropped snapshot, a pause or an interval change breaks the chart line.
 - A process is identified by PID and start time, because PIDs are reused.
 
+## Inspection limits
+
+Thread inspection goes through `InspectionPolicy`, which `MonitorModel` checks before it calls the
+engine. The default allows nothing. Live builds should allow only the folder that holds the
+project's own test workloads. The process list and its basic CPU and memory totals are not
+affected.
+
 ## Interface (`DarwinScopeUI`)
 
 `RootView` holds the sidebar, the sampling controls and a banner that stays up while the data is
