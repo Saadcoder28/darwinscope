@@ -30,4 +30,4 @@ The output has two directories. `main` uses the repeat of every disturbed run, a
 
 A run whose replay differs from the live run stops the analysis.
 
-The one-hour run (L1), the process-counter replay (C1) and the counter cost (H3) are read from `sustained/`, `bursts/` and `counter-cost/` if they exist. No such data from the Mac has been through the script yet, only invented data in the same format.
+The one-hour run (L1), the process-counter replay (C1) and the counter cost (H3) are read from `sustained/`, `bursts/` and `counter-cost/` if they exist. Short trials from the Mac (1 minute, 30 seconds and 20 seconds) have been through this part, which only checks the format.
