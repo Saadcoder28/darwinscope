@@ -168,6 +168,12 @@ import Testing
         #expect(try await store.history(of: .cpuBusy, in: everything, resolution: .second).count == 3)
     }
 
+    @Test func refusesAnotherProgramsDatabase() throws {
+        try execute("CREATE TABLE other (value INTEGER)")
+        #expect(throws: StoreError.notAHistory) { try TelemetryStore(url: directory.database) }
+        try execute("INSERT INTO other VALUES (1)")
+    }
+
     @Test func refusesANewerSchema() throws {
         _ = try TelemetryStore(url: directory.database)
         try execute("PRAGMA user_version = 99")

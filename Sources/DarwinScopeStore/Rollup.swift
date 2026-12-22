@@ -27,6 +27,16 @@ public struct Rollup: Sendable, Hashable {
         minimum = min(minimum, value)
         maximum = max(maximum, value)
     }
+
+    /// Summary of both periods together.
+    public func combined(with other: Rollup) -> Rollup {
+        let covered = coveredNanoseconds + other.coveredNanoseconds
+        let share = covered == 0 ? 0.5 : Double(other.coveredNanoseconds) / Double(covered)
+        return Rollup(
+            mean: mean + (other.mean - mean) * share,
+            minimum: min(minimum, other.minimum), maximum: max(maximum, other.maximum), coveredNanoseconds: covered
+        )
+    }
 }
 
 public enum HistoryResolution: Int, Sendable, Hashable, CaseIterable {

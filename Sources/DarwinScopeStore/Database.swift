@@ -4,6 +4,8 @@ import SQLite3
 public enum StoreError: Error, Sendable, Hashable {
     /// The database was written by a newer version of DarwinScope.
     case newerSchema(version: Int)
+    /// The file is a database of another program.
+    case notAHistory
     case cannotOpenFile(errno: Int32)
     case sqlite(code: Int32, message: String)
 }

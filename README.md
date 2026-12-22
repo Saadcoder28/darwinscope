@@ -19,7 +19,7 @@ DarwinScope reads CPU, memory and process data directly from the Darwin kernel, 
 | Thread list for one selected process | Working, in `dscope` only. Turned off in the app on live data |
 | Live charts | Working, in the app |
 | Bottleneck detection | Working in `dscope`: busy cores, memory pressure, growing swap, and processes with lasting CPU use, disk use or memory growth. Not in the app yet |
-| History saved to disk | Working, in the app: total CPU, memory and swap for up to 30 days. Not in `dscope` yet |
+| History saved to disk | Working: total CPU, memory and swap for up to 30 days, in the app and with `dscope --save`, which also records the largest processes |
 | Call-stack sampling | Stacks with function names for this repository's own test programs, as a library. Not in `dscope` or the app yet |
 | Adaptive sampling | Policies and a profiler that follows them, tried on our own test programs. Not evaluated yet |
 | Controlled experiments | Design fixed, and runner and analysis script tested on short trials. No tuning or evaluation run yet |
@@ -40,6 +40,8 @@ swift run -c release dscope                       # one snapshot per second
 swift run -c release dscope --interval 250 --top 5
 swift run -c release dscope --count 10 --json     # one JSON object per snapshot
 swift run -c release dscope --pid <pid>           # threads of one of your processes
+swift run -c release dscope --save history.sqlite      # also record history, with process names
+swift run -c release dscope --history history.sqlite   # show the last hour of it
 ```
 
 **The app**
