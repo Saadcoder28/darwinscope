@@ -50,7 +50,7 @@ enum ProcessInspector {
         guard proc_pidinfo(pid, flavor, argument, &info, size) == size else { throw error(errno) }
     }
 
-    private static func error(_ code: Int32) -> ProcessInspectionError {
+    static func error(_ code: Int32) -> ProcessInspectionError {
         switch code {
         case ESRCH: .notRunning
         case EPERM: .permissionDenied

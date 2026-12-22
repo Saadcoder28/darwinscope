@@ -46,6 +46,8 @@ struct ProcessCollector {
         /// start time but replaces the program, so it tells when the path must be read again.
         var command: String
         var path: String?
+        /// Derived from the two above; kept so that it is not rebuilt on every collection.
+        var name: String
         var counters: ProcessCounters?
     }
 
@@ -65,7 +67,13 @@ struct ProcessCollector {
             if let known, known.command == entry.command {
                 record = known
             } else {
-                record = Record(command: entry.command, path: ProcessTable.path(pid: entry.identity.pid), counters: known?.counters)
+                let path = ProcessTable.path(pid: entry.identity.pid)
+                record = Record(
+                    command: entry.command,
+                    path: path,
+                    name: ProcessTable.name(command: entry.command, path: path),
+                    counters: known?.counters
+                )
             }
 
             let metrics: ProcessMetricsResult
@@ -85,7 +93,7 @@ struct ProcessCollector {
                 identity: entry.identity,
                 parentPID: entry.parentPID,
                 userID: entry.userID,
-                name: ProcessTable.name(command: entry.command, path: record.path),
+                name: record.name,
                 executablePath: record.path,
                 metrics: metrics
             ))

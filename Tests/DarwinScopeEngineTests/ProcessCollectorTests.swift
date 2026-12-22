@@ -159,8 +159,10 @@ private func withChild<T>(_ path: String, _ arguments: [String], _ body: (Proces
         #expect(throws: ProcessInspectionError.notRunning) { try ProcessInspector.inspect(stale) }
     }
 
-    @Test(.enabled(if: getuid() != 0)) func launchdIsDenied() throws {
-        let launchd = try #require(try ProcessTable.entry(pid: 1)).identity
-        #expect(throws: ProcessInspectionError.permissionDenied) { try ProcessInspector.inspect(launchd) }
+    // Checked on the mapping alone: tests inspect only processes that they create.
+    @Test func errorsKeepTheirMeaning() {
+        #expect(ProcessInspector.error(EPERM) == .permissionDenied)
+        #expect(ProcessInspector.error(ESRCH) == .notRunning)
+        #expect(ProcessInspector.error(EINVAL) == .systemError(errno: EINVAL))
     }
 }
