@@ -1,122 +1,116 @@
 # Experiment methodology
 
-Status: draft 1, 2026-12-21. Workstream: research. Freeze sections 2 to 6 in Git **before** collecting any evaluation data. Record later changes with a date and reason.
+Status: draft 2, 2026-12-21. Workstream: research. Freeze sections 2 to 6 in Git **before** collecting any evaluation data. Record later changes with a date and reason.
 
-## 1. Two kinds of experiment
+## 1. Scope
 
-- **Replay.** Record a dense trace once, then run every policy over the same trace offline. This removes run-to-run noise, so it is the main test of accuracy. It cannot show real overhead.
-- **Live.** Run each policy for real. This is the main test of overhead, latency and stability. It is noisier.
+- **Main study:** adaptive call-stack sampling.
+- **Secondary experiment:** adaptive sampling of process counters. Small, and expected to be negative.
 
-**Scope.** The [algorithm document](related-work-and-algorithm.md), section 7, recommends applying the adaptive budget to stack sampling, because process counters turned out to be very cheap to read. H1 to H3 follow that. The counter engine is evaluated as a fixed-rate system (H4, H5).
+**Rules for targets**
 
-A claim needs both: better accuracy in replay, and the same or lower cost live.
+- Stack sampling targets only test programs and synthetic workloads built in this repository. The profiler launches them itself and refuses any other target.
+- Never read the memory of personal applications, browsers or any other process.
+- Recorded traces contain test processes only. System-wide load is stored as totals, without process names.
+- Ask the owner before any step that needs administrator approval. System Integrity Protection stays on.
+
+If `task_for_pid` on our own test programs needs an administrator prompt that is not approved, the test programs will sample their own threads from inside. That needs no permission, but its overhead figures would not apply to an external profiler, so the report must say so.
 
 ## 2. Hypotheses
 
-- **H1 (primary).** At equal profiler cost, square-root allocation of stack samples has lower function-time error than fixed-rate sampling.
-- **H2.** It also has lower error than an Atys-style policy.
-- **H3.** Steering stack samples with cheap counters lowers cost at equal error.
-- **H4.** The engine keeps to its CPU budget under sustained load.
-- **H5.** For counters, error falls with shorter intervals only down to a floor set by counter freshness.
+- **H1 (primary).** At equal profiler CPU cost, counter-triggered, confidence-targeted sampling has lower function-profile error than fixed-rate sampling with the same change detection.
+- **H2.** Removing the counter trigger makes it worse.
+- **H3 (secondary).** Reading all process counters at 10 Hz costs less than 0.5% of one core, which leaves adaptive counter sampling nothing useful to save.
 
 ## 3. Workloads
 
-All generators live in this repository, take a seed, and log every phase change with `mach_absolute_time`.
+Six generators. Each takes a seed and logs every phase change with `mach_absolute_time`.
 
-| ID | Workload | Tests |
+| ID | Workload | Purpose |
 | --- | --- | --- |
-| W1 | Idle desktop | Floor cost |
-| W2 | Steady compute on some cores | Best case for slow sampling |
-| W3 | Random on-off bursts, 20 ms to 2 s | Main counter accuracy test |
-| W4 | Periodic bursts near the sampling period | Aliasing |
-| W5 | 100 processes, 5 active, active set rotates | Allocation and adaptation |
-| W6 | Processes living 10 ms to 1 s | Discovery blind spot |
-| W7 | Memory growth, then release | Footprint tracking |
-| W8 | More runnable threads than cores | Behavior under contention |
-| W9 | A real build of a pinned open-source project | Realism |
-| W10 | All targets behave alike | **Expected worst case** for the method |
-| W11 | Threads with known function-time ratios, some skewed and some even | Main stack accuracy test |
-| W12 | W11, with ratios that change partway | Stack adaptation |
+| S1 | Phases with different function mixes **and** different instructions per cycle | Changes visible to counters |
+| S2 | Phases with different function mixes but similar instructions per cycle | Changes hidden from counters |
+| S3 | One steady phase | Should not be harmed |
+| S4 | A small program with real algorithms, such as sort, compress and hash, in changing order | Realism, still our own code |
+| C1 | 50 of our processes with random bursts, 5 active at a time | Secondary counter experiment |
+| L1 | S4 for 60 minutes | Sustained behavior |
 
-W4 and W10 are included because the simulation predicts little or no benefit there.
+S2 is there because the simulation predicts no gain when counters miss every change.
 
-**Ground truth.** Generators record their own `CLOCK_THREAD_CPUTIME_ID` at each phase boundary. For W9 there is no true answer, so use the densest trace as reference and call it a reference.
+**Ground truth.** Each generator times its own functions with `CLOCK_THREAD_CPUTIME_ID` at phase and block boundaries, not at every call. Measure the cost of that timing, and keep it below 1%.
 
-## 4. Policies and settings
+## 4. Policies
 
-- Counters: fixed rate at 50, 100, 250, 500, 1000 and 2000 ms
-- Stacks: fixed rate at 1, 2, 5, 10 and 20 ms, with randomized gaps
-- Stacks: Atys-style, adapted to macOS. Document the adaptation
-- Stacks: square-root allocation, with and without counter steering
-- Oracle, replay only, as an upper reference
+| Policy | Role |
+| --- | --- |
+| Fixed rate, 1 s window | Common practice |
+| Fixed rate, with change detection | Main baseline |
+| Confidence target, stack test only | Ablation for H2 |
+| Confidence target, counter trigger | The method |
 
-Tune parameters on separate seeds and never on evaluation seeds. Give each baseline the same tuning effort.
+- Run each at three matched budgets, to draw an error-versus-cost curve.
+- Randomize the gaps in all of them.
+- Tune on separate seeds, with equal effort for each policy. Never tune on evaluation seeds.
+- A published policy, from Sembrant et al. or Atys, is optional and added only if the core study is finished. Without it, the report must not claim to beat published methods.
+- C1 compares fixed rates of 50, 100 and 1000 ms with a square-root split, by offline replay.
 
 ## 5. Metrics
 
 | Metric | Definition |
 | --- | --- |
-| CPU overhead | Engine CPU time divided by wall time, one core = 100% |
-| Target slowdown | Change in a fixed-work task's completion time, with and without profiling |
-| Memory overhead | Engine physical footprint, median and peak |
-| Wakeups | Engine wakeups per second |
-| Measurement error | Time-weighted root mean squared error of CPU load, in percentage points |
-| Function-time error | Sum of absolute differences between estimated and true share of time per function |
-| Detection latency | Phase change to the first sample that reveals it, median and p95 |
-| Burst recall and precision | Bursts found, and false detections |
-| Sampling efficiency | Error reduction against the slowest fixed rate, per CPU-millisecond spent |
-| Sustained behavior | Drift of all of the above over 60 minutes |
-
-Report the whole error-versus-overhead curve for each policy, not one chosen point.
+| Function-profile error (primary) | L1 distance between estimated and true function shares, averaged over time |
+| Profiler CPU overhead | Profiler CPU time divided by wall time, one core = 100% |
+| Target slowdown | Change in completion time of a fixed amount of work, with and without profiling |
+| Detection latency | Phase change to detection, median and p95 |
+| Missed and false detections | Per minute, and as a share of true changes |
+| Memory | Profiler physical footprint, median and peak |
 
 ## 6. Success criteria
 
-These thresholds are judgment calls, fixed in advance:
+These thresholds are judgment calls, fixed in advance.
 
 | Criterion | Target |
 | --- | --- |
-| H1 | At a matched budget, error at least 20% lower on W11 and W12, with the 95% interval excluding zero |
-| No serious harm | Error no more than 10% higher on any workload |
-| Overhead | Below 1% of one core at default settings on W1 |
-| Budget | Exceeded in fewer than 1% of 10 s windows on W8 |
-| Memory | No upward trend over 60 minutes |
-| Target slowdown | Below 1% on W2 |
+| H1 | At a matched budget, error at least 10% lower on both S1 and S4, with the 95% interval below zero difference |
+| No serious harm | Error no more than 10% higher on S2 and S3 |
+| Profiler overhead | At most 2% of one core on S4 at the middle budget |
+| Target slowdown | At most 2% on S3 at the middle budget |
+| Sustained run | No upward memory trend over 60 minutes on L1 |
+
+The 10% target is below the 12% to 21% gain in simulation, because real counters will be noisier and budgets cannot be tuned in advance. An error reduction of 10% is worth roughly 20% fewer samples, since error falls with the square root of the sample count.
 
 Missing a target is a result to report, not a reason to change the target.
 
 ## 7. Procedure
 
-1. Record Mac model, chip, core counts, memory, macOS build, Xcode version, commit and power state.
-2. Use mains power, Low Power Mode off, fixed display brightness, other apps closed. Note what could not be controlled, such as Spotlight.
-3. Release build. No debugger attached.
-4. Before each run, wait until thermal state is nominal and system CPU is below 5% for 30 s. Log both.
-5. Discard a 20 s warm-up. Measure 5 minutes, or 60 for sustained runs.
-6. At least 10 live runs per condition, in random order within blocks. Use a pilot to check whether 10 is enough for a 20% effect.
+1. Record Mac model, chip, core counts, memory, macOS build, compiler version, commit and power state.
+2. Use mains power, with Low Power Mode off and other apps closed. Note what could not be controlled.
+3. Use release builds with no debugger attached.
+4. Before each run, wait for a nominal thermal state and for system CPU to stay below 5% for 30 s.
+5. Discard a 10 s warm-up, then measure for 2 minutes.
+6. Do 10 runs per condition, in random order within blocks. First run a pilot of 3 to check the noise.
 7. Never drop a run silently. List exclusions and reasons.
+
+**Size.** The main study is 4 workloads × 4 policies × 3 budgets × 10 runs = 480 runs, about 16 hours of measurement plus waiting. If the pilot shows low noise, cut to 5 runs. The first pass uses the middle budget only: 160 runs, about 5.5 hours.
 
 ## 8. Analysis
 
-- Compare policies in pairs on the same seed or block.
+- Compare policies in pairs on the same seed.
 - Report the median paired difference with a bootstrap 95% interval.
-- H1 is the one primary test. Apply Holm correction to the others.
+- H1 is the one primary test. Report the others as supporting evidence, with Holm correction.
 - Publish raw data, seeds and one script that rebuilds every table and figure.
 
 ## 9. Comparison with native tools
 
-Instruments and `xctrace` need full Xcode, which is not installed on the development Mac as of 2026-12-21. `top` and `sample` do not.
+Run `xctrace` Time Profiler and CPU Profiler on S4 only, once Xcode is installed. Compare their function shares with the generator's ground truth, and report their overhead beside ours.
 
-| Tool | Comparable for | Not comparable for |
-| --- | --- | --- |
-| `top`, Activity Monitor | Per-process CPU and overhead at the same interval | Stacks |
-| `xctrace` Time Profiler and CPU Profiler | Hot functions in our own test programs, overhead | Hundreds of processes over hours |
-| `sample` | Hot functions in our own test programs | Continuous monitoring |
-
-These tools do different jobs. "Lower overhead than Instruments" would be misleading, because Instruments collects far more. Also, one timer-based profiler does not validate another. Use generators with known function-time ratios as truth.
+- They are a reference, not ground truth.
+- They collect much more than DarwinScope does, so "lower overhead than Instruments" would be misleading.
+- Recording may bring up a permission prompt. Ask the owner first.
 
 ## 10. Threats to validity
 
-- One Mac, one chip, one macOS version. Results may not generalize.
-- Dense recording perturbs the system being recorded.
-- Counter freshness (check V6) limits how good any reference trace can be.
-- Synthetic workloads may favor the method. W9 and W10 are there to counter that.
-- The authors of the method also run the evaluation. Freezing this document first is the mitigation.
+- One Mac, one chip, one macOS version.
+- Every workload is ours, so results may not carry over to real applications. This follows from the target rules, and the report must say it.
+- The workloads could be designed, even unintentionally, to favor the method. S2 is the check, and freezing this document first is the mitigation.
+- Suspending a thread to sample it changes its timing.
