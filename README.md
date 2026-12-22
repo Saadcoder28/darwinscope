@@ -6,7 +6,7 @@ A native system profiler and performance observability engine for macOS on Apple
 
 DarwinScope reads CPU, memory and process data directly from the Darwin kernel, without root access or third-party dependencies. It treats measurement quality as a feature: it reports what each snapshot cost to collect, shows gaps as gaps, and never presents a refused reading as zero.
 
-> **Status: early development.** The engine and its command-line tool read live data. The app still shows generated sample data only. No benchmarks have been run.
+> **Status: early development.** The engine and its command-line tool read live data. The app still shows generated sample data only. Only the history store has been benchmarked, with synthetic data.
 
 ## What works today
 
@@ -19,7 +19,7 @@ DarwinScope reads CPU, memory and process data directly from the Darwin kernel, 
 | Thread list for one selected process | Working, through `dscope` |
 | SwiftUI dashboard, process list and session history | Built, on sample data only |
 | Live data in the app | Planned |
-| History saved to disk | In progress |
+| History saved to disk | Storage module built and tested, not yet used by the app or `dscope` |
 | Call-stack sampling and bottleneck detection | Planned |
 | Adaptive sampling | Designed and simulated, not implemented |
 
@@ -67,6 +67,7 @@ The engine and the app share only a small interface module, so each can be built
 | [`Sources/DarwinScopeEngine`](Sources/DarwinScopeEngine) | Collectors, scheduling and thread inspection |
 | [`Sources/DarwinScopeStore`](Sources/DarwinScopeStore) | Aggregated history in a local SQLite database |
 | [`Sources/dscope`](Sources/dscope) | Command-line tool |
+| [`Sources/StoreBenchmark`](Sources/StoreBenchmark) | Measures the cost of recording, storing and reading history |
 | [`Sources/FeasibilityChecks`](Sources/FeasibilityChecks) | Records the kernel behavior that the engine relies on |
 | [`App`](App) | SwiftUI app, in its own package |
 | [`docs`](docs) | Research, architecture and experiment design |
