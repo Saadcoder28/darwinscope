@@ -33,6 +33,17 @@ extension LiveTargetTests {
             try StackTarget(launching: .syntheticWorkload, arguments: arguments, in: products)
         }
 
+        @Test func readsDeepStacks() throws {
+            let shallow = try launch("100", "1", "0"), deep = try launch("100", "1", "60")
+            usleep(20_000)
+            // A sample can land where a frame is not set up yet, so compare the deepest of several.
+            func frames(_ target: StackTarget) throws -> Int {
+                try (0..<20).map { _ in usleep(1_000); return try target.capture().first?.addresses.count ?? 0 }.max()!
+            }
+            // One more than asked, for the call that starts the work.
+            #expect(try frames(deep) - frames(shallow) == 61)
+        }
+
         @Test func readsTheCallChain() throws {
             let target = try launch("100")
             let functions = Functions(target)
