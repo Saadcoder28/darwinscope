@@ -47,7 +47,7 @@ Each stage has a directory in `<data>`; `verify` has one per round. All times ar
 | `functions` | Names for the function numbers. The first, `?`, stands for samples in no timed function. Functions that were never sampled are missing |
 | `profilerShare` | CPU time of the profiling thread over wall time for the whole run, warm-up included. 1 is one core |
 | `quietReadings` | System CPU before the run, one reading per 5 s |
-| `readings` | Once a second: system CPU, thermal state and memory of the profiler's process. System values are totals and never name a process |
+| `readings` | Once a second: system CPU, thermal state, memory of the profiler's process, the kernel's memory pressure level (1 normal, 2 warning, 4 critical) and swap in use. The last two decide nothing, and the tuning runs do not have them. System values are totals and never name a process |
 | `targetShares` | The target's share of one core in each measured second |
 | `isDisturbed` | More than two of those below 0.9, or a thermal state that was not nominal |
 | `replayMatches` | Whether replaying the windows gave the same detections as the live run. Anything but `true` in a sampled run is a bug |
