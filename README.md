@@ -18,7 +18,7 @@ DarwinScope reads CPU, memory and process data directly from the Darwin kernel, 
 | Per-process disk activity and power estimate | Working, in the app and `dscope --json` |
 | Thread list for one selected process | Working, in `dscope` only. Turned off in the app on live data |
 | Live charts | Working, in the app |
-| Bottleneck detection | Working in `dscope`: busy cores, memory pressure, growing swap, and processes with lasting CPU use, disk use or memory growth. Not in the app yet |
+| Bottleneck detection | Working, in `dscope` and on the app's Diagnostics screen: busy cores, memory pressure, growing swap, and processes with lasting CPU use, disk use or memory growth |
 | History saved to disk | Working: total CPU, memory and swap for up to 30 days, in the app and with `dscope --save`, which also records the largest processes |
 | Session reports | Export from the app as a Markdown summary, or as JSON with every reading |
 | Call-stack sampling | Stacks with function names for this repository's own test programs, as a library. Not in `dscope` or the app yet |
@@ -146,11 +146,10 @@ GitHub Actions builds and tests the engine and the app on macOS 26 for pull requ
 - Core types come from undocumented device data. They are reported as unknown if they disagree with the documented core counts.
 - Stack sampling has been tried on C and Swift test programs from this repository only. It needs code built with frame pointers.
 - Bottleneck limits are judgement, not measured. High use can be real work, such as a build, and the rules cannot tell the difference.
-- VoiceOver, chart hover and report export have not been checked by hand on live data.
+- VoiceOver, chart hover, report export and the Diagnostics screen have not been checked by hand on live data.
 
 ## Roadmap
 
 1. Controlled experiments on adaptive sampling, published with raw data
-2. Bottleneck detection in the app
-3. Stack sampling in `dscope` or the app
-4. Later: [hardware diagnostics and automated system validation](docs/roadmap.md)
+2. Stack sampling in `dscope` or the app
+3. Later: [hardware diagnostics and automated system validation](docs/roadmap.md)
