@@ -163,6 +163,16 @@ def ipc_shifts(run):
     return [abs(b / a - 1) if a and b else None for a, b in itertools.pairwise(levels)]
 
 
+def memory_pressure(run, first, last):
+    """Share of the once-a-second readings with the whole Mac under memory pressure, and the most
+    swap in use in GB. NaN for runs recorded without them."""
+    inside = [r for r in run["readings"] if first < r["uptimeNanoseconds"] <= last]
+    levels = [r["memoryPressureLevel"] for r in inside if r.get("memoryPressureLevel") is not None]
+    swap = [r["swapUsedBytes"] for r in inside if r.get("swapUsedBytes") is not None]
+    return (float(np.mean(np.array(levels) > 1)) if levels else float("nan"),
+            max(swap) / 1e9 if swap else float("nan"))
+
+
 def measure(run):
     condition = run["run"]["condition"]
     row = {"id": run["run"]["id"], "seed": run["run"]["seed"], "workload": condition["workload"],
@@ -173,6 +183,7 @@ def measure(run):
     memory = [r["footprintBytes"] for r in run["readings"] if first < r["uptimeNanoseconds"] <= last]
     row["memory_median_mb"] = np.median(memory) / 1e6 if memory else float("nan")
     row["memory_peak_mb"] = max(memory) / 1e6 if memory else float("nan")
+    row["pressure_share"], row["swap_peak_gb"] = memory_pressure(run, first, last)
     clock = [(sum(p["totals"][-1]["readings"] for p in run["log"]["phases"] if p["totals"]) * run["log"]["clock"]),
              sum(p["totals"][-1]["cpu"].sum() for p in run["log"]["phases"] if p["totals"])]
     row["clock_share"] = clock[0] / clock[1] if clock[1] else float("nan")
@@ -322,6 +333,20 @@ def summary_rows(results):
     return table
 
 
+def pressure_rows(results):
+    """The state of the Mac for each condition. It decides nothing."""
+    table = []
+    for (workload, policy, budget), cell in sorted(results.cells.items(), key=lambda x: str(x[0])):
+        known = [r for r in cell.values() if not np.isnan(r["pressure_share"])]
+        if known:
+            table.append({"workload": workload, "policy": policy or "not sampled", "budget": budget,
+                          "runs": len(cell), "runs_with_readings": len(known),
+                          "runs_under_pressure": sum(r["pressure_share"] > 0 for r in known),
+                          "time_under_pressure_percent": 100 * np.mean([r["pressure_share"] for r in known]),
+                          "swap_peak_gb": np.nanmax([r["swap_peak_gb"] for r in known])})
+    return table
+
+
 def visibility_rows(results):
     table = []
     for workload in WORKLOADS:
@@ -429,7 +454,8 @@ def sustained_rows(run, stretch=600):
             "error": mean_known(errors[(ends > low) & (ends <= high)]),
             "profiler_cpu_percent": 100 * cpu[inside].sum() / wall[inside].sum() if inside.any() else float("nan"),
             "disturbed_seconds": sum(x < 0.9 for x in run["targetShares"][start:start + stretch]),
-            "memory_median_mb": median_memory(run, start, start + stretch)})
+            "memory_median_mb": median_memory(run, start, start + stretch),
+            "time_under_pressure_percent": 100 * memory_pressure(run, low, high)[0]})
     return table
 
 
@@ -635,6 +661,7 @@ def report(out, runs, title, data=None):
         ("Every condition", "conditions", summary_rows(results)),
         ("Changes visible in instructions per cycle", "visibility", visibility_rows(results)),
         ("Target slowdown", "slowdown", slowdown),
+        ("Memory pressure on the Mac (decides nothing)", "pressure", pressure_rows(results)),
     ):
         text += [f"## {heading}\n", write_table(out, name, table) or "No data.\n"]
     text += secondary
