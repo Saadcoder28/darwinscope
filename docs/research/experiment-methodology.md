@@ -54,7 +54,7 @@ S1 to S4 and L1 never sleep, block or wait for input. The profiler counts sample
 | Confidence target, stack test only | Ablation for H2 |
 | Confidence target, counter trigger | The method |
 
-- **Budgets.** Low, middle and high are the profiler CPU time that the main baseline uses at 25, 50 and 100 samples per second. The middle budget decides every criterion. The other two draw an error-versus-cost curve for the baseline and the method on S1 and S4.
+- **Budgets.** Low, middle and high are the profiler CPU time that the main baseline uses at 25, 50 and 100 samples per second. The middle budget decides every criterion. Cost is counted over the whole run of 130 s, including the warm-up, for every policy and workload. Samples taken during the warm-up still improve the estimate afterwards, so their cost must count. This matters most on S3, where the adaptive policies do nearly all their fast sampling in the first seconds. The other two draw an error-versus-cost curve for the baseline and the method on S1 and S4.
 - **Settings of the adaptive policies.** The maximum rate is 1000 samples per second. The minimum is half the baseline's rate at that budget: 12.5, 25 and 50. The first design used 10 throughout. The [algorithm document](related-work-and-algorithm.md), section 6, explains the change.
 - Randomize the gaps in all of them.
 - The counter trigger uses instructions per cycle only, with the same threshold in both policies that use it. The [algorithm document](related-work-and-algorithm.md), section 4, gives the reasons.
@@ -67,8 +67,8 @@ S1 to S4 and L1 never sleep, block or wait for input. The profiler counts sample
 | Metric | Definition |
 | --- | --- |
 | Function-profile error (primary) | L1 distance between estimated and true function shares, averaged over time. Computed at the end of every 50 ms window, against the measured shares of the phase in force. With no samples yet, the estimate is an equal share for every function |
-| Profiler CPU overhead | Profiler CPU time divided by wall time, one core = 100% |
-| Target slowdown | Relative change in work units completed per second, with and without sampling, summed over functions at their calibrated unit cost |
+| Profiler CPU overhead | Profiler CPU time divided by wall time over the whole run of 130 s, one core = 100% |
+| Target slowdown | Relative change in work units completed per second, with and without sampling, summed over functions. Each function's units are weighted by one fixed cost, the median of its calibrated costs in the ten runs without sampling |
 | Detection latency | Phase change to detection, median and p95 |
 | Missed and false detections | Per minute, and as a share of true changes |
 | Memory | Profiler physical footprint, median and peak |
@@ -107,7 +107,12 @@ Missing a target is a result to report, not a reason to change the target.
 
 **Order of work**
 
-1. **Tune** on seeds from 5001. For each workload and budget, set the target sample count N so that mean profiler CPU is within 5% of the baseline's. Commit the values before any evaluation run.
+1. **Tune** on seeds from 5001. For each adaptive policy, workload and budget in use, set the target sample count N so that mean profiler CPU is within 5% of the baseline's. The fixed-window policy uses the baseline's rate.
+   - Record traces at 1000 samples per second on seeds 5001 to 5005 of each workload.
+   - Choose N by replaying the real policy code on thinned traces. Estimate cost from live fixed-rate runs at low and high rates, because one sample may cost more at a low rate.
+   - Check each choice live on seeds 5006 to 5008, against the baseline on the same seeds. If the mean differs by more than 5%, correct the cost estimate, choose again and recheck, at most three times. Then keep the closest value and report the mismatch.
+   - Use cost only. Do not compute error during tuning.
+   - Commit the values before any evaluation run.
 2. **Pilot** on seeds from 6001: S1 and S4, baseline and method, middle budget, 3 runs each. It checks the tools only. It does not change sections 2 to 6.
 3. **First pass** on seeds 1001 to 1010: 4 workloads × 4 policies × 10 runs at the middle budget, and 10 runs of S3 without sampling for target slowdown. That is 170 runs.
 4. **Second pass** on the same seeds: S1 and S4, baseline and method, low and high budgets. That is 80 runs.
@@ -120,8 +125,8 @@ A run takes about 160 s including the wait, so the first pass takes about 7.5 ho
 1. Record Mac model, chip, core counts, memory, macOS build, compiler version, commit and power state.
 2. Use mains power, with Low Power Mode off, other apps closed and nobody using the Mac. Note what could not be controlled.
 3. Use release builds with no debugger attached.
-4. Wait for a nominal thermal state and for system CPU to stay below 5% for 30 s. If that takes more than 10 minutes, stop the session and report it.
-5. Discard a 10 s warm-up, then measure for 2 minutes.
+4. Before launching the workload, wait for a nominal thermal state and a quiet Mac: six 5-second averages in a row, each below 5% of all cores together. If that takes more than 10 minutes, stop the session and report it.
+5. Run for 130 s. Leave the first 10 s out of the error and detection metrics, but not out of the cost.
 6. Use random order within blocks. A block holds every condition once, on one seed.
 
 **Disturbed runs.** A run is disturbed if the target got less than 90% of one core in more than 2 of its 120 one-second stretches, or if the thermal state left nominal. This is decided by a script that does not see the error. Repeat a disturbed run once, at the end of its block, and use the repeat even if it is disturbed too. Publish both, and also report the analysis with every first attempt.
