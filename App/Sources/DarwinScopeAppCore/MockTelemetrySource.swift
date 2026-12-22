@@ -50,13 +50,22 @@ public struct MockTelemetrySource: TelemetrySource {
             throw ProcessInspectionError.notRunning
         }
         guard !template.restricted else { throw ProcessInspectionError.permissionDenied }
-        let threads = (0..<template.threads).map { index in
-            ThreadSample(
-                id: UInt64(process.pid) * 1000 + UInt64(index),
-                name: index == 0 ? "main" : (index % 3 == 0 ? nil : "worker-\(index)"),
+        // Explicit types: Swift 6.3 cannot infer this closure in reasonable time.
+        let threads = (0..<template.threads).map { (index: Int) -> ThreadSample in
+            let name: String? = if index == 0 {
+                "main"
+            } else if index.isMultiple(of: 3) {
+                nil
+            } else {
+                "worker-\(index)"
+            }
+            let step = UInt64(index)
+            return ThreadSample(
+                id: UInt64(process.pid) * 1000 + step,
+                name: name,
                 state: index == 1 ? .running : .waiting,
-                userTimeNanoseconds: UInt64(index + 1) * 730_000_000,
-                systemTimeNanoseconds: UInt64(index + 1) * 90_000_000,
+                userTimeNanoseconds: (step + 1) * 730_000_000,
+                systemTimeNanoseconds: (step + 1) * 90_000_000,
                 priority: index == 0 ? 47 : 31
             )
         }

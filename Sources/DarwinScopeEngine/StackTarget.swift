@@ -1,0 +1,129 @@
+import CDarwinShim
+import Darwin
+import Foundation
+
+/// The only programs whose stacks can be sampled. All are built in this repository.
+public enum TestProgram: String, Sendable, CaseIterable {
+    case syntheticWorkload = "SyntheticWorkload"
+}
+
+public enum StackSamplingError: Error, Sendable, Hashable {
+    /// The program could not be started, with an `errno` value.
+    case launchFailed(errno: Int32)
+    /// The program started but did not hand over its own task port, so it cannot be sampled.
+    case notCooperating
+    case targetExited
+    case systemError(mach: Int32)
+}
+
+/// The call stack of one thread at one moment.
+public struct StackSample: Sendable, Hashable {
+    /// Unique for as long as the system runs.
+    public var threadID: UInt64
+    public var uptimeNanoseconds: UInt64
+    /// The instruction being executed, then return addresses, innermost first.
+    public var addresses: [UInt64]
+    /// How long the thread was stopped to take the sample.
+    public var suspendedNanoseconds: UInt64
+}
+
+/// A test program launched by the profiler, whose call stacks can be read.
+///
+/// There is no way to make one for a process that is already running. The program has to hand
+/// over its own task port, and the port must belong to the process launched here.
+/// Not Sendable: one owner takes the samples. The program is killed when the target is released.
+public final class StackTarget {
+    public static let maximumFrames = 128
+
+    public let pid: Int32
+    /// What the program prints.
+    public let output: FileHandle
+    private let task: mach_port_t
+    private let frames = UnsafeMutableBufferPointer<UInt64>.allocate(capacity: StackTarget.maximumFrames)
+
+    /// - Parameter directory: where the test programs were built.
+    public init(
+        launching program: TestProgram, arguments: [String] = [], in directory: URL, timeout: Duration = .seconds(5)
+    ) throws(StackSamplingError) {
+        let path = directory.appending(path: program.rawValue).path(percentEncoded: false)
+        var descriptors: [Int32] = [-1, -1]
+        guard pipe(&descriptors) == 0 else { throw .launchFailed(errno: errno) }
+        // Closed on release, and not passed on to other programs that this process starts.
+        for descriptor in descriptors { _ = fcntl(descriptor, F_SETFD, FD_CLOEXEC) }
+        output = FileHandle(fileDescriptor: descriptors[0], closeOnDealloc: true)
+
+        var argv = ([path] + arguments).map { strdup($0) } + [nil]
+        defer { for argument in argv { free(argument) } }
+        var pid: pid_t = 0
+        var task = mach_port_t(MACH_PORT_NULL)
+        let milliseconds = UInt32(clamping: Int64(timeout / .milliseconds(1)))
+        let error = ds_launch(path, &argv, descriptors[1], milliseconds, &pid, &task)
+        close(descriptors[1])
+        self.pid = pid
+        self.task = task
+        switch error {
+        case 0: break
+        case ETIMEDOUT, EPERM: throw .notCooperating
+        default: throw .launchFailed(errno: error)
+        }
+    }
+
+    deinit {
+        frames.deallocate()
+        // Zero after a failed launch, when there is nothing left to stop.
+        guard task != MACH_PORT_NULL else { return }
+        mach_port_deallocate(mach_task_self_, task)
+        kill(pid, SIGKILL)
+        while waitpid(pid, nil, 0) < 0, errno == EINTR {}
+    }
+
+    /// Samples every thread, one after the other. Threads that end meanwhile are left out.
+    public func capture() throws(StackSamplingError) -> [StackSample] {
+        var threads: thread_act_array_t?
+        var count: mach_msg_type_number_t = 0
+        let status = task_threads(task, &threads, &count)
+        guard status == KERN_SUCCESS, let threads else { throw error(status) }
+        defer {
+            for index in 0..<Int(count) { mach_port_deallocate(mach_task_self_, threads[index]) }
+            vm_deallocate(
+                mach_task_self_, vm_address_t(UInt(bitPattern: threads)),
+                vm_size_t(Int(count) * MemoryLayout<thread_act_t>.stride)
+            )
+        }
+        var samples: [StackSample] = []
+        samples.reserveCapacity(Int(count))
+        for index in 0..<Int(count) {
+            guard let id = Self.identifier(of: threads[index]) else { continue }
+            var length: UInt32 = 0
+            var suspended: UInt64 = 0
+            let uptime = Clock.uptimeNanoseconds()
+            guard ds_capture_stack(
+                task, threads[index], frames.baseAddress, UInt32(frames.count), &length, &suspended
+            ) == KERN_SUCCESS else { continue }
+            samples.append(StackSample(
+                threadID: id, uptimeNanoseconds: uptime, addresses: Array(frames.prefix(Int(length))),
+                suspendedNanoseconds: suspended
+            ))
+        }
+        return samples
+    }
+
+    private static func identifier(of thread: thread_act_t) -> UInt64? {
+        var info = thread_identifier_info()
+        var count = mach_msg_type_number_t(MemoryLayout<thread_identifier_info>.size / MemoryLayout<integer_t>.size)
+        let status = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+                thread_info(thread, thread_flavor_t(THREAD_IDENTIFIER_INFO), $0, &count)
+            }
+        }
+        return status == KERN_SUCCESS ? info.thread_id : nil
+    }
+
+    /// The kernel answers with various codes once a task is gone, so ask about the process itself.
+    private func error(_ status: kern_return_t) -> StackSamplingError {
+        var info = siginfo_t()
+        // WNOWAIT leaves the process to be collected on release.
+        let exited = waitid(P_PID, id_t(pid), &info, WEXITED | WNOHANG | WNOWAIT) == 0 && info.si_pid == pid
+        return exited ? .targetExited : .systemError(mach: status)
+    }
+}

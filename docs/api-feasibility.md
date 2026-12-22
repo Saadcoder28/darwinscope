@@ -1,6 +1,6 @@
 # macOS telemetry API feasibility
 
-Status: draft 1, 2026-12-21. Workstream: research.
+Status: draft 2, 2026-12-22. Workstream: research.
 For: the engine workstream, then the app workstream for what the UI can and cannot show.
 
 ## How to read the evidence labels
@@ -11,9 +11,9 @@ For: the engine workstream, then the app workstream for what the UI can and cann
 | **[D]** | Stated in Apple documentation or an Apple session. |
 | **[R]** | Reported by a third party. |
 | **[U]** | Inference or general knowledge. Not checked. |
-| **[M]** | Measured by the engine workstream on the development Mac (Apple M6, macOS 27.2.1) on 2026-12-21. Single run, not a benchmark. |
+| **[M]** | Measured by the engine workstream on the development Mac (Apple M6, macOS 27.2.1) on 2026-12-21, and on 2026-12-22 for V17. Single run, not a benchmark. |
 
-**Only items marked [M] have been run on a Mac.** The Mac runs macOS 27, and no macOS 27 kernel source was identified among the published tags, so every other [S] item must still be confirmed there. Section 8 lists the checks (V1 to V16).
+**Only items marked [M] have been run on a Mac.** The Mac runs macOS 27, and no macOS 27 kernel source was identified among the published tags, so every other [S] item must still be confirmed there. Section 8 lists the checks (V1 to V17).
 
 ## 1. What this means for the engine
 
@@ -25,7 +25,7 @@ For: the engine workstream, then the app workstream for what the UI can and cann
 3. **Other users' processes, including root daemons, return `EPERM`.** That was 186 of 704 processes on the development Mac [M]. They can still be listed with name, uid, parent and start time. Show them as "restricted", never as 0%. [S, M]
 4. **CPU times from `proc_pidinfo` task info and `proc_pid_rusage` are Mach ticks, not nanoseconds.** Convert with `mach_timebase_info`, which is 125/3 on the development Mac [M]. Thread times from `PROC_PIDTHREADINFO` are already nanoseconds, rounded to microseconds. [S]
 5. **CPU counters are cumulative, so a slow sampler loses timing detail but not total CPU time.** This shapes the whole research design.
-6. **Stack sampling is limited to test programs built in this repository.** That is a project rule. It also fits what macOS allows without weakening security.
+6. **Stack sampling is limited to test programs built in this repository.** That is a project rule. A test program that the profiler launches can hand over its own task port, which needs no root, prompt or debugger entitlement [M]. See section 5.
 7. **Apple Silicon power through IOReport is unstable.** One project reports that macOS 27 broke the usual counters. Use `ri_energy_nj` instead.
 
 ## 2. Permission model
@@ -111,7 +111,19 @@ Add `PROC_PIDTASKINFO` only when you need thread count, running threads, context
 
 ## 5. Stack sampling
 
-`task_for_pid` checks uid and credentials, then a security-policy hook, then the access server `taskgated` [S]. Apple documents that:
+An external sampler needs the target's task control port. There are two ways to get it.
+
+**The target hands it over (selected).** The profiler launches a test program, and the program sends its own task port to the profiler over a Mach port. On the development Mac this worked with an ad hoc signed C program, using either `mach_ports_register` inheritance or `posix_spawnattr_setspecialport_np` to give the child the profiler's port. With the received port, `task_threads`, `thread_suspend`, `thread_get_state` and `mach_vm_read_overwrite` of a stack frame all succeeded. There was no `task_for_pid` call, debugger entitlement, administrator prompt or root, and System Integrity Protection was unchanged. [M]
+
+The macOS 26 source explains why. A task's right to its own control port is immovable, meaning it cannot be sent, for platform binaries and for processes under the enhanced IPC policy. The default for other programs on macOS leaves it movable. [S] `osfmk/kern/task.c`, `osfmk/ipc/ipc_policy.c` This has three consequences:
+
+- It works only for programs that cooperate. It gives no access to other applications.
+- Test programs must not opt in to enhanced process hardening, which could block the transfer. [U]
+- The default is a kernel setting that Apple already makes stricter on its other platforms [S], so a later macOS could change it. Report a failed transfer as "stack sampling unavailable".
+
+Not yet tested: Swift test programs, and the cost of sampling this way.
+
+**The profiler asks for it with `task_for_pid` (not needed).** `task_for_pid` checks uid and credentials, then a security-policy hook, then the access server `taskgated` [S]. Apple documents that:
 
 - A tool with `com.apple.security.cs.debugger` can get the task port of apps that carry `get-task-allow`, and not of others. A non-root user sees an administrator prompt, and the authorization lasts 10 hours. ([Apple](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.security.cs.debugger.md)) [D]
 - Xcode adds `get-task-allow` to debug builds. [D]
@@ -121,12 +133,14 @@ Add `PROC_PIDTASKINFO` only when you need thread count, running threads, context
 | Option | Coverage | Verdict |
 | --- | --- | --- |
 | A. DarwinScope samples itself | Self | Start here. No permission needed. |
-| B. `task_for_pid` on `get-task-allow` targets | Our own test programs only | M4 goal. The prompt is a privileged step, so ask the owner first. |
-| C. Run `/usr/bin/sample` and parse it | Our own test programs only | Fallback. Unverified (V15), and the text format is not an API. |
-| D. `kperf` or `kpc` | Everything | Rejected. Needs root or ktrace ownership [S], and it is private. |
+| B. Test program hands over its task port | Our own test programs only | Selected for M4. No prompt or special entitlement [M]. |
+| C. `task_for_pid` on `get-task-allow` targets | Our own test programs only | Not needed. The prompt is a privileged step, so ask the owner first if this is ever revisited. |
+| D. Run `/usr/bin/sample` and parse it | Our own test programs only | Fallback. Unverified (V15), and the text format is not an API. |
+| E. `kperf` or `kpc` | Everything | Rejected. Needs root or ktrace ownership [S], and it is private. |
 
 Rules for option B:
 
+- Accept a port only if `pid_for_task` returns the pid that the profiler spawned. Do not reap the child before this check, so that its pid cannot be reused.
 - Suspend, copy registers and stack, then resume. Never allocate or take a lock between suspend and resume.
 - Always resume on error paths.
 - arm64e return addresses may carry pointer-authentication bits that must be stripped. [U]
@@ -153,7 +167,7 @@ The [macmon README](https://github.com/vladkens/macmon) says that from macOS 27 
 
 ## 8. Checks to run on the Mac
 
-Record macOS version, build, chip and the raw output for each. The Status column reflects the engine workstream's single run on 2026-12-21.
+Record macOS version, build, chip and the raw output for each. The Status column reflects the engine workstream's single run on 2026-12-21, and on 2026-12-22 for V17.
 
 | ID | Check | Pass condition | Blocks | Status |
 | --- | --- | --- | --- | --- |
@@ -170,9 +184,10 @@ Record macOS version, build, chip and the raw output for each. The Status column
 | V11 | `ri_energy_nj`, `ri_instructions`, `ri_cycles` on a busy process | Non-zero and increasing | M1 | Pass |
 | V12 | Print `hw.perflevelN.name` and per-core indexes. Pin work by QoS and see which levels `ri_user_ptime` counts | Mapping recorded | M1 | Levels recorded. `ri_user_ptime` meaning open |
 | V13 | Run twice as many spinners as cores, compare `ri_runnable_time` with CPU time | Whether the gap tracks contention | M4 | Not run |
-| V14 | `task_for_pid` on our own test program, with the debugger entitlement and local signing | Works, prompt recorded. **Ask the owner before running** | M4 | Not run |
+| V14 | `task_for_pid` on our own test program, with the debugger entitlement and local signing | Works, prompt recorded. **Ask the owner before running** | Nothing | Not run. Replaced by V17 |
 | V15 | `/usr/bin/sample` on our own test program | Whether it works without root or a prompt | M4 | Not run |
 | V16 | Repeat V2, V7 and V11 on a hosted CI runner | Which tests must skip in a virtual machine | CI | Not run |
+| V17 | A test program launched by the profiler sends its own task port. List threads, suspend, read registers and one stack frame | All calls succeed without root, prompt or debugger entitlement | M4 | Pass for a C program, with both ways of passing the port. Swift program and sampling cost open |
 
 ## 9. CI limits
 
@@ -182,5 +197,5 @@ Use CI for builds and logic tests only. Counter availability inside the virtual 
 
 ## Sources
 
-- [XNU source, tag xnu-12377.121.6](https://github.com/apple-oss-distributions/xnu/tree/xnu-12377.121.6): `osfmk/kern/host.c`, `osfmk/kern/processor.c`, `osfmk/kern/recount.c`, `osfmk/kern/bsd_kern.c`, `osfmk/kern/task.c`, `bsd/kern/proc_info.c`, `bsd/kern/kern_proc.c`, `bsd/kern/kern_event.c`, `bsd/kern/kern_sysctl.c`, `bsd/net/rtsock.c`, `bsd/net/if_mib.c`, `doc/observability/recount.md`
+- [XNU source, tag xnu-12377.121.6](https://github.com/apple-oss-distributions/xnu/tree/xnu-12377.121.6): `osfmk/kern/host.c`, `osfmk/kern/processor.c`, `osfmk/kern/recount.c`, `osfmk/kern/bsd_kern.c`, `osfmk/kern/task.c`, `osfmk/kern/ipc_tt.c`, `osfmk/ipc/ipc_policy.c`, `bsd/kern/proc_info.c`, `bsd/kern/kern_proc.c`, `bsd/kern/kern_event.c`, `bsd/kern/kern_sysctl.c`, `bsd/net/rtsock.c`, `bsd/net/if_mib.c`, `doc/observability/recount.md`
 - [macOS 27 release notes](https://developer.apple.com/documentation/macos-release-notes/macos-27-release-notes.md): no change to these process-inspection APIs is listed. That does not prove there is none.

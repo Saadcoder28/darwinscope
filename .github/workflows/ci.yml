@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   engine:
-    name: Build and test engine
+    name: Build and test
     runs-on: macos-26
     timeout-minutes: 15
     steps:
@@ -25,3 +25,6 @@ jobs:
       - run: swift --version
       - run: swift build --build-tests -Xswiftc -warnings-as-errors
       - run: scripts/test.sh
+      # A step and not a second job, because each job's time is rounded up when billed.
+      - name: Test the app
+        run: App/Scripts/swift.sh test
