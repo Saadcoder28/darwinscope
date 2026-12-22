@@ -153,6 +153,14 @@ public final class StackTarget {
         }
     }
 
+    /// Instructions and cycles since the target started, in all its threads.
+    func counters() throws(StackSamplingError) -> (instructions: UInt64, cycles: UInt64) {
+        switch ProcessTable.usage(pid: pid) {
+        case .success(let usage): return (usage.info.ri_instructions, usage.info.ri_cycles)
+        case .failure: throw error(KERN_FAILURE)
+        }
+    }
+
     private static func identifier(of thread: thread_act_t) -> UInt64? {
         var info = thread_identifier_info()
         var count = mach_msg_type_number_t(MemoryLayout<thread_identifier_info>.size / MemoryLayout<integer_t>.size)
