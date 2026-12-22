@@ -84,7 +84,7 @@ Add `PROC_PIDTASKINFO` only when you need thread count, running threads, context
 
 **Cost grows with thread count.** Both calls hold the target's task lock and walk its threads [S]. Sampling has a small effect on the target, and cost per process is not constant.
 
-**Measured cost is very low** [M]. `KERN_PROC_ALL` took 64 µs for 704 processes. `proc_pid_rusage` V6 had a median of 0.29 µs with no extra threads and 8.3 µs with 500 threads. A full sweep of 518 readable processes is therefore roughly 0.2 ms, or 0.02% of one core at 1 Hz and 0.2% at 10 Hz. An earlier probe gave higher figures (0.17 ms and 1.1 µs), so treat this as an order of magnitude. It excludes wakeups, processing, storage and drawing.
+**Cost: a microbenchmark was low, a realistic trial was not** [M]. Reading 422 different processes 10 times a second took 3.6% of one core in a 20-second trial, about 8.5 µs per process. Use that figure for planning until it has been measured properly. The first, lower figures came from reading one process repeatedly. `KERN_PROC_ALL` took 64 µs for 704 processes. `proc_pid_rusage` V6 had a median of 0.29 µs with no extra threads and 8.3 µs with 500 threads. From those, a full sweep of 518 readable processes would take roughly 0.2 ms, or 0.2% of one core at 10 Hz. An earlier probe gave higher figures (0.17 ms and 1.1 µs), so treat this as an order of magnitude. It excludes wakeups, processing, storage and drawing.
 
 **Memory number to display:** use `ri_phys_footprint`. It is believed to match Activity Monitor's "Memory" column [U, V8].
 
@@ -121,7 +121,7 @@ The macOS 26 source explains why. A task's right to its own control port is immo
 - Test programs must not opt in to enhanced process hardening, which could block the transfer. [U]
 - The default is a kernel setting that Apple already makes stricter on its other platforms [S], so a later macOS could change it. Report a failed transfer as "stack sampling unavailable".
 
-First cost figures from one release-mode run, with the Mac in normal use: a median of 11.9 µs of profiler CPU per capture for one thread and about 4 frames, with the thread stopped for 11.2 µs [M]. A controlled measurement is still to do, and Swift test programs are not tested.
+It also works with a Swift test program (workload S4) [M]. Median profiler CPU per sample of one thread was about 12 µs at 4 frames, 29 at 35 and 73 at 125, or roughly 10 µs plus 0.5 µs per frame. Eight threads took about 100 µs per capture of all eight [M]. The Mac was 90% to 95% idle. An earlier run on a busier Mac gave figures up to about 30% higher.
 
 **The profiler asks for it with `task_for_pid` (not needed).** `task_for_pid` checks uid and credentials, then a security-policy hook, then the access server `taskgated` [S]. Apple documents that:
 
@@ -143,6 +143,7 @@ Rules for option B:
 - Accept a port only if `pid_for_task` returns the pid that the profiler spawned. Do not reap the child before this check, so that its pid cannot be reused.
 - Suspend, copy registers and stack, then resume. Never allocate or take a lock between suspend and resume.
 - Always resume on error paths.
+- Read the link register as well as the frame pointers. Small library functions without a frame of their own hide their caller from the frame chain. On workload S4 this left 10% to 12% of samples unattributed in the phases with the most library calls. With the link register, no phase had more than 0.2% [M].
 - arm64e return addresses may carry pointer-authentication bits that must be stripped. [U]
 
 ## 6. Apple Silicon metrics
@@ -187,7 +188,7 @@ Record macOS version, build, chip and the raw output for each. The Status column
 | V14 | `task_for_pid` on our own test program, with the debugger entitlement and local signing | Works, prompt recorded. **Ask the owner before running** | Nothing | Not run. Replaced by V17 |
 | V15 | `/usr/bin/sample` on our own test program | Whether it works without root or a prompt | M4 | Not run |
 | V16 | Repeat V2, V7 and V11 on a hosted CI runner | Which tests must skip in a virtual machine | CI | Partly. Instructions and cycles read zero, so tests that need them must skip |
-| V17 | A test program launched by the profiler sends its own task port. List threads, suspend, read registers and one stack frame | All calls succeed without root, prompt or debugger entitlement | M4 | Pass for a C program, with both ways of passing the port. Swift program and controlled cost measurement open |
+| V17 | A test program launched by the profiler sends its own task port. List threads, suspend, read registers and one stack frame | All calls succeed without root, prompt or debugger entitlement | M4 | Pass for a C program, with both ways of passing the port, and for a Swift program. Cost measured on a mostly idle Mac |
 
 ## 9. CI limits
 

@@ -1,0 +1,33 @@
+workload,budget_samples_per_s,minimum_rate,policy,median_ratio_vs_baseline,share_of_runs_better,chance_10_runs_meet_target,samples_per_s
+S1,50,10.0,"target, stacks only",1.447,0.00,0.00,50.1
+S1,50,10.0,"target, counters",0.789,0.94,0.96,50.0
+S1,50,20.0,"target, stacks only",1.278,0.00,0.00,49.9
+S1,50,20.0,"target, counters",0.757,0.97,0.99,50.1
+S1,50,30.0,"target, stacks only",1.261,0.01,0.00,50.5
+S1,50,30.0,"target, counters",0.765,0.99,1.00,50.3
+S1,50,40.0,"target, stacks only",1.323,0.01,0.00,49.9
+S1,50,40.0,"target, counters",0.823,0.97,1.00,50.5
+S2,50,10.0,"target, stacks only",0.994,0.52,0.00,49.6
+S2,50,10.0,"target, counters",0.997,0.51,0.00,49.6
+S2,50,20.0,"target, stacks only",0.880,0.90,0.72,49.6
+S2,50,20.0,"target, counters",0.880,0.91,0.76,49.7
+S2,50,30.0,"target, stacks only",0.874,0.96,0.89,49.5
+S2,50,30.0,"target, counters",0.876,0.97,0.86,49.5
+S2,50,40.0,"target, stacks only",0.904,0.97,0.36,50.0
+S2,50,40.0,"target, counters",0.908,0.96,0.32,49.7
+S3,50,10.0,"target, stacks only",0.890,0.72,0.31,50.1
+S3,50,10.0,"target, counters",0.882,0.75,0.38,49.2
+S3,50,20.0,"target, stacks only",0.839,0.76,0.45,48.7
+S3,50,20.0,"target, counters",0.878,0.74,0.31,50.3
+S3,50,30.0,"target, stacks only",0.823,0.81,0.62,49.9
+S3,50,30.0,"target, counters",0.838,0.81,0.61,49.0
+S3,50,40.0,"target, stacks only",0.810,0.83,0.65,50.4
+S3,50,40.0,"target, counters",0.827,0.82,0.63,49.7
+S4,50,10.0,"target, stacks only",1.620,0.00,0.00,49.4
+S4,50,10.0,"target, counters",0.999,0.50,0.01,48.8
+S4,50,20.0,"target, stacks only",1.321,0.03,0.00,49.0
+S4,50,20.0,"target, counters",0.853,0.90,0.80,49.1
+S4,50,30.0,"target, stacks only",1.257,0.04,0.00,49.6
+S4,50,30.0,"target, counters",0.839,0.93,0.94,49.5
+S4,50,40.0,"target, stacks only",1.316,0.01,0.00,49.8
+S4,50,40.0,"target, counters",0.930,0.81,0.11,49.1

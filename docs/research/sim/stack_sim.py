@@ -62,7 +62,7 @@ def changed(a, b, na, nb):
     return stat > df + 6 * np.sqrt(2 * df)
 
 
-def run(p, ipc, policy, knob, seed):
+def run(p, ipc, policy, knob, seed, per_thread=False):
     """knob: rate scale, or target sample count for 'target' policies."""
     rng = np.random.default_rng(seed)
     n, steps, _ = p.shape
@@ -104,8 +104,9 @@ def run(p, ipc, policy, knob, seed):
             est = seg
         else:
             est = recent
-        err += l1(est, p[:, t]).mean()
-    return err / steps, spent / (T * n)
+        err += l1(est, p[:, t])
+    err = err / steps
+    return err if per_thread else err.mean(), spent / (T * n)
 
 
 POLICIES = ["fixed, 1 s window", "fixed, segments",
