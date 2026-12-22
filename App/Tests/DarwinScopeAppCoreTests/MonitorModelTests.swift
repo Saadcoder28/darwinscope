@@ -83,6 +83,15 @@ import Testing
         #expect(model.selectedSample == nil)
     }
 
+    @Test func inspectsNothingByDefault() async throws {
+        // The mock would answer for Safari; the policy must refuse first.
+        let safari = try #require(snapshots(1)[0].processes.first { $0.name == "Safari" })
+        let locked = MonitorModel(source: MockTelemetrySource())
+        await #expect(throws: InspectionNotAllowed.self) { try await locked.inspect(safari) }
+        let sample = MonitorModel(source: MockTelemetrySource(), inspectionPolicy: .sampleData)
+        #expect(try await sample.inspect(safari).threads.count == 31)
+    }
+
     @Test func clampsTheInterval() {
         let model = MonitorModel(source: ManualSource(), interval: .zero)
         #expect(model.interval == SamplingConfiguration.allowedIntervals.lowerBound)

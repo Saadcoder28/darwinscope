@@ -29,14 +29,17 @@ public final class MonitorModel {
     }
 
     @ObservationIgnored private let source: any TelemetrySource
+    @ObservationIgnored private let inspectionPolicy: InspectionPolicy
     @ObservationIgnored private var session: Task<Void, Never>?
 
     public init(
         source: any TelemetrySource,
         interval: Duration = .seconds(1),
-        history: TelemetryHistory = TelemetryHistory()
+        history: TelemetryHistory = TelemetryHistory(),
+        inspectionPolicy: InspectionPolicy = .nothing
     ) {
         self.source = source
+        self.inspectionPolicy = inspectionPolicy
         self.interval = SamplingConfiguration(interval: interval).interval
         self.history = history
         host = source.host
@@ -78,8 +81,14 @@ public final class MonitorModel {
         start()
     }
 
-    public func inspect(_ process: ProcessIdentity) async throws -> ProcessDetail {
-        try await source.inspect(process)
+    public func canInspect(_ process: ProcessSample) -> Bool {
+        inspectionPolicy.allows(process)
+    }
+
+    /// Reads one process in detail. Refuses before reaching the source if the policy says no.
+    public func inspect(_ process: ProcessSample) async throws -> ProcessDetail {
+        guard canInspect(process) else { throw InspectionNotAllowed() }
+        return try await source.inspect(process.identity)
     }
 
     func receive(_ snapshot: TelemetrySnapshot) {
