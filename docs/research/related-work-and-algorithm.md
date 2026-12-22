@@ -1,6 +1,6 @@
 # Related work and algorithm choice
 
-Status: draft 3, 2026-12-22. Workstream: research.
+Status: draft 4, 2026-12-22. Workstream: research.
 
 ## 1. Summary
 
@@ -8,7 +8,7 @@ Status: draft 3, 2026-12-22. Workstream: research.
 - **Secondary experiment: process counters.** They are so cheap to read that adaptive sampling should save almost nothing. A small experiment will test that.
 - **The idea is not new.** Sembrant et al. (2011) already lowered the sampling rate in stable program phases and raised it at changes, in software, on Linux (section 3). The defensible contribution is narrower: use only the coarse counters that macOS gives to ordinary processes as the trigger, aim for a stated profile precision, and measure the real cost and the missed changes on Apple Silicon.
 - **Targets** are only test programs and synthetic workloads built in this repository.
-- **Evidence so far:** synthetic simulations only. The method lowered error by 12% to 21% when most changes were visible in counters, and gave no gain when none were (section 6).
+- **Evidence so far:** synthetic simulations only. The first design lowered error by 12% to 21% when most changes were visible in counters, and gave no gain when none were. A higher minimum rate gave 13% to 25% on models of the four planned workloads (section 6).
 
 ## 2. Existing macOS tools
 
@@ -58,7 +58,7 @@ What remains open here is whether counters available to an unprivileged macOS pr
 For each target thread:
 
 1. **Sample fast** at the maximum rate after a start or a detected change.
-2. **Stop when precise enough.** After *n* independent samples, a function with true time share *p* has standard error √(p(1−p)/n). Once *n* reaches a target N, drop to a minimum rate.
+2. **Stop when precise enough.** After *n* independent samples, a function with true time share *p* has standard error √(p(1−p)/n). Once *n* reaches a target N, drop to a minimum rate. That rate is half of what a fixed-rate profiler would use on the same budget (section 6).
 3. **Watch a cheap counter** every 50 ms: instructions per cycle. A shift of more than 20% discards the old samples and returns to step 1.
 4. **Check the stacks too.** The minimum-rate samples are tested against the stored profile, to catch changes that counters miss.
 
@@ -117,6 +117,25 @@ Limits of this evidence:
 - Actual samples per second ranged from 48.7 to 51.6, so budgets match within about 3%.
 
 Code: [`sim/stack_sim.py`](sim/stack_sim.py). Raw output: [`sim/results-stack-synthetic.csv`](sim/results-stack-synthetic.csv).
+
+### Revised minimum rate
+
+The table above uses a minimum of 10 samples per second. Checks on the Mac then showed that about 40% of the phase changes in workload S4 are hidden from the counters. I simulated the planned experiment with that share, S4's five functions and the maximum rate that was really reached. **The first design gave no gain on S4.** At 10 samples per second, the stack test takes too long to notice a hidden change.
+
+Raising the minimum rate fixes this, because hidden changes are found sooner. I compared minimum rates of 20%, 40%, 60% and 80% of the budget. Results were similar at 40% and 60% and mostly worse at the ends, so I chose half. The table shows new seeds, at 50 samples per second. Values are the median ratio to a fixed rate with change detection, over 300 simulated runs.
+
+| Workload | Minimum 10 | Minimum 25 (half the budget) | Minimum 25, no counter trigger |
+| --- | --- | --- | --- |
+| S1, all changes visible | 0.78 | **0.75** | 1.25 |
+| S2, all hidden | 1.01 | **0.87** | 0.86 |
+| S3, one steady phase | 0.86 | **0.85** | 0.82 |
+| S4, 39% hidden | 1.02 | **0.84** | 1.29 |
+
+- The counter trigger matters on S1 and S4. On S2 and S3 it adds nothing, as expected.
+- This was a design choice made after seeing pre-pilot data. No evaluation data existed.
+- The limits listed above apply here too.
+
+Code: [`sim/expected_outcome.py`](sim/expected_outcome.py). Raw output: [`sim/results-minimum-rate.csv`](sim/results-minimum-rate.csv) for the choice and [`sim/results-expected-outcome.csv`](sim/results-expected-outcome.csv) for the table, which also covers budgets of 25 and 100.
 
 ## 7. Secondary experiment: process counters
 

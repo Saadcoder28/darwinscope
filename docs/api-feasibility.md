@@ -121,7 +121,7 @@ The macOS 26 source explains why. A task's right to its own control port is immo
 - Test programs must not opt in to enhanced process hardening, which could block the transfer. [U]
 - The default is a kernel setting that Apple already makes stricter on its other platforms [S], so a later macOS could change it. Report a failed transfer as "stack sampling unavailable".
 
-First cost figures from one release-mode run, with the Mac in normal use: a median of 11.9 µs of profiler CPU per capture for one thread and about 4 frames, with the thread stopped for 11.2 µs [M]. A controlled measurement is still to do, and Swift test programs are not tested.
+It also works with a Swift test program (workload S4) [M]. Median profiler CPU per sample of one thread was 15.4 µs at 4 frames, 33.5 at 35 and 85.1 at 125, or roughly 13 µs plus 0.57 µs per frame. The thread was stopped for 11.2 µs at 4 frames and 80.5 at 125 [M]. The Mac was 24% to 34% busy and an earlier run gave 11.9 µs at 4 frames, so repeat these on a quiet Mac before quoting them.
 
 **The profiler asks for it with `task_for_pid` (not needed).** `task_for_pid` checks uid and credentials, then a security-policy hook, then the access server `taskgated` [S]. Apple documents that:
 
@@ -187,7 +187,7 @@ Record macOS version, build, chip and the raw output for each. The Status column
 | V14 | `task_for_pid` on our own test program, with the debugger entitlement and local signing | Works, prompt recorded. **Ask the owner before running** | Nothing | Not run. Replaced by V17 |
 | V15 | `/usr/bin/sample` on our own test program | Whether it works without root or a prompt | M4 | Not run |
 | V16 | Repeat V2, V7 and V11 on a hosted CI runner | Which tests must skip in a virtual machine | CI | Partly. Instructions and cycles read zero, so tests that need them must skip |
-| V17 | A test program launched by the profiler sends its own task port. List threads, suspend, read registers and one stack frame | All calls succeed without root, prompt or debugger entitlement | M4 | Pass for a C program, with both ways of passing the port. Swift program and controlled cost measurement open |
+| V17 | A test program launched by the profiler sends its own task port. List threads, suspend, read registers and one stack frame | All calls succeed without root, prompt or debugger entitlement | M4 | Pass for a C program, with both ways of passing the port, and for a Swift program. Cost on a quiet Mac open |
 
 ## 9. CI limits
 

@@ -95,7 +95,7 @@ The [architecture document](docs/architecture.md) covers storage, overhead budge
 
 The research question is whether a profiler can sample call stacks less often without losing accuracy. The planned method samples quickly until a profile is precise enough, slows down, and speeds up again when inexpensive process counters show a change.
 
-- **Evidence so far is simulation only**, using invented data. Error was 12% to 21% lower than the main baseline when most changes were visible in the counters. There was no gain when none were.
+- **Evidence so far is simulation only**, using invented data. In a model of the planned experiment, error was 13% to 25% lower than the main baseline. No accuracy result from a real Mac exists yet.
 - **The idea builds on earlier work**, especially Sembrant et al. (2011). The aim is a measured evaluation on macOS, not a new class of algorithm.
 - **Success thresholds are written down before data is collected**, and negative results will be reported.
 
