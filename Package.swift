@@ -7,6 +7,7 @@ let package = Package(
     products: [
         .library(name: "DarwinScopeTelemetry", targets: ["DarwinScopeTelemetry"]),
         .library(name: "DarwinScopeEngine", targets: ["DarwinScopeEngine"]),
+        .library(name: "DarwinScopeStore", targets: ["DarwinScopeStore"]),
     ],
     targets: [
         // Value types and the TelemetrySource protocol. No system calls, so the app can
@@ -18,6 +19,8 @@ let package = Package(
         .target(name: "CDarwinShim"),
         // Test program for the stack sampler, with functions that use known shares of CPU time.
         .executableTarget(name: "SyntheticWorkload", dependencies: ["CDarwinShim"]),
+        // Aggregated history in SQLite. Works with snapshots from any source.
+        .target(name: "DarwinScopeStore", dependencies: ["DarwinScopeTelemetry"]),
         // Command-line front end, also used to compare the engine with ps and vm_stat.
         .executableTarget(name: "dscope", dependencies: ["DarwinScopeEngine"]),
         // Checks kernel behaviour the engine relies on; prints evidence, asserts nothing.
@@ -26,5 +29,8 @@ let package = Package(
         .executableTarget(name: "StackBenchmark", dependencies: ["DarwinScopeEngine", "SyntheticWorkload"]),
         .testTarget(name: "DarwinScopeTelemetryTests", dependencies: ["DarwinScopeTelemetry"]),
         .testTarget(name: "DarwinScopeEngineTests", dependencies: ["DarwinScopeEngine", "SyntheticWorkload"]),
+        // Measures what history costs to record, store and read, with synthetic snapshots.
+        .executableTarget(name: "StoreBenchmark", dependencies: ["DarwinScopeStore"]),
+        .testTarget(name: "DarwinScopeStoreTests", dependencies: ["DarwinScopeStore"]),
     ]
 )
