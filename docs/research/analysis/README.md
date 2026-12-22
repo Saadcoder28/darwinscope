@@ -17,7 +17,7 @@ The output has two directories. `main` uses the repeat of every disturbed run, a
 | Comparison | Error of one policy divided by error of the other on the same seed, minus 1. The result is the median over seeds |
 | Interval | 95% percentile bootstrap of the median, 10,000 resamples, fixed seed |
 | H1 | Met if, on both S1 and S4, the median is -10% or lower and the interval ends below zero |
-| p-values | Exact two-sided sign-flip test on log ratios. H1 is judged by its interval, and the other ten comparisons share one Holm correction |
+| p-values | Exact two-sided sign-flip test on log ratios. H1 is judged by its interval, and the other eight comparisons share one Holm correction |
 | No serious harm, overhead and slowdown | Judged on the median. The interval is shown where there is one |
 | Budget correction | When it applies, the baseline's error comes from its three budgets on the same seed. If the cost lies outside them, the criterion counts as not decided |
 | True shares | CPU time from the last total logged in each phase. Windows of a phase that ended before its first total are left out and counted |
