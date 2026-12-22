@@ -1,4 +1,5 @@
 import DarwinScopeAppCore
+import DarwinScopeTelemetry
 import SwiftUI
 
 struct DiagnosticsView: View {

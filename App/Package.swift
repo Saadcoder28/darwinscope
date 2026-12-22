@@ -23,13 +23,21 @@ let package = Package(
         // The only target that links the engine, so nothing else can read the system.
         .executableTarget(
             name: "DarwinScope",
-            dependencies: ["DarwinScopeUI", .product(name: "DarwinScopeEngine", package: "darwinscope")]
+            dependencies: [
+                "DarwinScopeUI",
+                .product(name: "DarwinScopeEngine", package: "darwinscope"),
+                .product(name: "DarwinScopeDiagnostics", package: "darwinscope"),
+            ]
         ),
         .testTarget(name: "DarwinScopeAppCoreTests", dependencies: ["DarwinScopeAppCore"]),
         .testTarget(name: "DarwinScopeUITests", dependencies: ["DarwinScopeUI"]),
         .testTarget(
             name: "LiveDataTests",
-            dependencies: ["DarwinScopeAppCore", .product(name: "DarwinScopeEngine", package: "darwinscope")]
+            dependencies: [
+                "DarwinScopeAppCore",
+                .product(name: "DarwinScopeEngine", package: "darwinscope"),
+                .product(name: "DarwinScopeDiagnostics", package: "darwinscope"),
+            ]
         ),
     ]
 )

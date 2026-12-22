@@ -1,5 +1,6 @@
 import AppKit
 import DarwinScopeAppCore
+import DarwinScopeDiagnostics
 import DarwinScopeEngine
 import DarwinScopeUI
 import Foundation
@@ -33,7 +34,8 @@ struct DarwinScopeApp: App {
             }
             launchProblem = problem
             model = MonitorModel(
-                source: LiveTelemetrySource(), inspectionPolicy: .nothing, savedHistory: saved
+                source: LiveTelemetrySource(), inspectionPolicy: .nothing, savedHistory: saved,
+                detector: BottleneckDetector()
             )
         }
         // A binary started by `swift run` has no bundle, so it would get no Dock icon or menus.

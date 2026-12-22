@@ -1,4 +1,5 @@
 import DarwinScopeAppCore
+import DarwinScopeDiagnostics
 import DarwinScopeEngine
 import DarwinScopeTelemetry
 import Foundation
@@ -39,5 +40,25 @@ import Testing
             #expect(!allowed)
             await #expect(throws: InspectionNotAllowed.self) { try await model.inspect(own) }
         }
+    }
+
+    /// The engine's own rules, on invented snapshots.
+    @Test func modelShowsWhatTheDetectorFinds() async throws {
+        let source = MockTelemetrySource(scenario: .memoryPressure)
+        var rules = DetectionRules()
+        rules.memoryPressureAfter = 0
+        let model = MonitorModel(
+            source: source, interval: .milliseconds(10), detector: BottleneckDetector(rules: rules)
+        )
+        model.start()
+        let deadline = ContinuousClock.now + .seconds(10)
+        while !model.findings.contains(where: { $0.kind == .memoryPressure }) {
+            try #require(ContinuousClock.now < deadline, "Timed out")
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        model.pause()
+        let finding = try #require(model.findings.first)
+        #expect(finding.isOngoing)
+        #expect(finding.evidenceLines.count == finding.evidence.count)
     }
 }

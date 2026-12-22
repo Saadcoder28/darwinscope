@@ -38,6 +38,7 @@ public final class MonitorModel {
 
     @ObservationIgnored private let source: any TelemetrySource
     @ObservationIgnored private let inspectionPolicy: InspectionPolicy
+    /// One for the life of the model: it copes with pauses itself, and its IDs stay unique.
     @ObservationIgnored private var detector: (any FindingDetector)?
     @ObservationIgnored private var session: Task<Void, Never>?
 
