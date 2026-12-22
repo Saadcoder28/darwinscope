@@ -9,6 +9,8 @@ struct TimeSeriesChart: View {
     let yDomain: ClosedRange<Double>
     var color: Color = Theme.blue
     let format: (Double) -> String
+    /// Narrow charts label only the start and end, because a third time would overlap.
+    var isCompact = false
     /// Extra tooltip text for the point with this id.
     var detail: (Int) -> String? = { _ in nil }
 
@@ -103,6 +105,7 @@ struct TimeSeriesChart: View {
         guard let first = points.first?.x, let last = points.last?.x, first < last else {
             return points.first.map { [$0.x] } ?? []
         }
+        if isCompact { return [first, last] }
         return [first, first.addingTimeInterval(last.timeIntervalSince(first) / 2), last]
     }
 
