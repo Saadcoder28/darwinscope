@@ -36,9 +36,13 @@ extension LiveTargetTests {
         @Test func readsDeepStacks() throws {
             let shallow = try launch("100", "1", "0"), deep = try launch("100", "1", "60")
             usleep(20_000)
-            // A sample can land where a frame is not set up yet, so compare the deepest of several.
+            // The usual depth. A few samples land in the clock call, or before a frame is set up.
             func frames(_ target: StackTarget) throws -> Int {
-                try (0..<20).map { _ in usleep(1_000); return try target.capture().first?.addresses.count ?? 0 }.max()!
+                let depths = try (0..<51).map { _ in
+                    usleep(1_000)
+                    return try target.capture().first?.addresses.count ?? 0
+                }
+                return depths.sorted()[25]
             }
             // One more than asked, for the call that starts the work.
             #expect(try frames(deep) - frames(shallow) == 61)
