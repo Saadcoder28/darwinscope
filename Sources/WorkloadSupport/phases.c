@@ -85,6 +85,18 @@ static double clock_cost(void) {
     return (double)(cpu_clock() - start) / READINGS;
 }
 
+typedef struct {
+    uint64_t cpu_ns[MAXIMUM_FUNCTIONS], units[MAXIMUM_FUNCTIONS], readings;
+} totals;
+
+static void report(const char *event, int phase, const totals *sum, int count) {
+    printf("%s %d %llu", event, phase, uptime());
+    for (int i = 0; i < count; i++) printf(" %llu", sum->cpu_ns[i]);
+    for (int i = 0; i < count; i++) printf(" %llu", sum->units[i]);
+    printf(" %llu\n", sum->readings);
+    fflush(stdout);
+}
+
 int wl_run(const wl_function *functions, int count, uint64_t seed, bool steady) {
     if (count < 1 || count > MAXIMUM_FUNCTIONS) return 64;
     // The same class for every workload, so that they compete for the same kinds of core.
@@ -109,13 +121,13 @@ int wl_run(const wl_function *functions, int count, uint64_t seed, bool steady) 
         // Phase lengths as in the simulation: 2 s in the middle, with a long tail.
         double seconds = steady ? INFINITY : fmax(0.2, 2 * exp(1.2 * normal(&phases)));
         draw_shares(&phases, functions, count, steady, &weight, shares);
-        uint64_t spent[MAXIMUM_FUNCTIONS] = {0}, readings = 0;
+        totals sum = {0};
         int order[MAXIMUM_FUNCTIONS];
         for (int i = 0; i < count; i++) {
             order[i] = i;
             owed[i] = 0;
         }
-        uint64_t start = uptime();
+        uint64_t start = uptime(), reported = start;
         printf("begin %d %llu", phase, start);
         for (int i = 0; i < count; i++) printf(" %.0f", shares[i] * 1e6);
         printf("\n");
@@ -129,8 +141,12 @@ int wl_run(const wl_function *functions, int count, uint64_t seed, bool steady) 
                 order[i] = order[other];
                 order[other] = swap;
             }
+            if (uptime() - reported >= 1000000000) {
+                report("total", phase, &sum, count);
+                reported = uptime();
+            }
             uint64_t before = cpu_clock();
-            readings++;
+            sum.readings++;
             for (int i = 0; i < count; i++) {
                 int f = order[i];
                 // What does not add up to a whole unit is carried over to the next block.
@@ -140,14 +156,12 @@ int wl_run(const wl_function *functions, int count, uint64_t seed, bool steady) 
                 owed[f] -= (double)units;
                 functions[f].work(units);
                 uint64_t after = cpu_clock();
-                readings++;
-                spent[f] += after - before;
+                sum.readings++;
+                sum.cpu_ns[f] += after - before;
+                sum.units[f] += (uint64_t)units;
                 before = after;
             }
         }
-        printf("end %d %llu", phase, uptime());
-        for (int i = 0; i < count; i++) printf(" %llu", spent[i]);
-        printf(" %llu\n", readings);
-        fflush(stdout);
+        report("end", phase, &sum, count);
     }
 }

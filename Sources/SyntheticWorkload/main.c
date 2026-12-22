@@ -1,7 +1,7 @@
 // A test program for the stack sampler. It divides its CPU time between two functions in a known
 // ratio, and stops when the profiler that launched it is gone.
 //
-//   SyntheticWorkload <percent of time in work_a> [number of threads]
+//   SyntheticWorkload <percent of time in work_a> [number of threads] [extra frames on each stack]
 //
 // Before handing itself over it prints the address range of each function:
 //   <name> <first address> <end address>
@@ -32,6 +32,7 @@ SECTION(work_a) static void work_a(uint64_t until) { SPIN(until); }
 SECTION(work_b) static void work_b(uint64_t until) { SPIN(until); }
 
 static uint64_t share_of_a = 50;
+static long depth = 0;
 
 SECTION(caller) static void *caller(void *unused) {
     // Each function gets its share of a 2 ms block. Working towards a fixed schedule keeps small
@@ -44,10 +45,20 @@ SECTION(caller) static void *caller(void *unused) {
     return unused;
 }
 
+// Calls itself until the stack is as deep as asked, then starts the work.
+__attribute__((noinline)) static void *nest(void *remaining) {
+    long left = (long)remaining;
+    void *result = left > 0 ? nest((void *)(left - 1)) : caller(NULL);
+    // Something to do after the call, so that it does not become a jump.
+    __asm__ volatile("");
+    return result;
+}
+
 int main(int argc, char **argv) {
     share_of_a = argc > 1 ? strtoull(argv[1], NULL, 10) : 50;
     long threads = argc > 2 ? strtol(argv[2], NULL, 10) : 1;
-    if (share_of_a > 100 || threads < 1 || threads > 64) return 64;
+    depth = argc > 3 ? strtol(argv[3], NULL, 10) : 0;
+    if (share_of_a > 100 || threads < 1 || threads > 64 || depth < 0 || depth > 1000) return 64;
 
     printf("work_a %lu %lu\n", (unsigned long)&work_a_start, (unsigned long)&work_a_end);
     printf("work_b %lu %lu\n", (unsigned long)&work_b_start, (unsigned long)&work_b_end);
@@ -60,8 +71,8 @@ int main(int argc, char **argv) {
     }
     for (long i = 1; i < threads; i++) {
         pthread_t thread;
-        if (pthread_create(&thread, NULL, caller, NULL) != 0) return 1;
+        if (pthread_create(&thread, NULL, depth > 0 ? nest : caller, (void *)depth) != 0) return 1;
     }
-    caller(NULL);
+    if (depth > 0) nest((void *)depth); else caller(NULL);
     return 0;
 }

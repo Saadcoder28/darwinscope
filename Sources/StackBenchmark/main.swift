@@ -16,8 +16,8 @@ func report(_ label: String, _ values: [UInt64]) {
     print(String(format: "  %@: median %.1f us, p99 %.1f us", label, percentile(values, 0.5), percentile(values, 0.99)))
 }
 
-for threads in [1, 8] {
-    let target = try StackTarget(launching: .syntheticWorkload, arguments: ["50", "\(threads)"], in: directory)
+for (threads, depth) in [(1, 0), (1, 10), (1, 30), (1, 60), (1, 120), (8, 0)] {
+    let target = try StackTarget(launching: .syntheticWorkload, arguments: ["50", "\(threads)", "\(depth)"], in: directory)
     usleep(100_000)
     var cpu: [UInt64] = [], wall: [UInt64] = [], suspended: [UInt64] = []
     var frames = 0

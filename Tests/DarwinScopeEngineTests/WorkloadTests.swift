@@ -1,46 +1,16 @@
 import Darwin
+import ExperimentSupport
 import Foundation
 import SamplingPolicies
 import Testing
 @testable import DarwinScopeEngine
-
-/// What a workload says about itself. See WorkloadSupport.h for the format.
-private struct WorkloadLog {
-    struct Phase {
-        var begin: UInt64
-        var end: UInt64?
-        var intended: [Double]
-        var measured: [Double] = []
-        var clockReadings = 0.0
-    }
-
-    var functions: [String] = []
-    var clockNanoseconds = 0.0
-    var phases: [Phase] = []
-
-    init(_ text: String) {
-        for line in text.split(separator: "\n") {
-            let fields = line.split(separator: " ").dropFirst()
-            let numbers = fields.compactMap { Double($0) }
-            switch line.prefix(while: { $0 != " " }) {
-            case "functions": functions = fields.map(String.init)
-            case "clock": clockNanoseconds = numbers[0]
-            case "begin": phases.append(Phase(begin: UInt64(numbers[1]), intended: numbers.dropFirst(2).map { $0 / 1e6 }))
-            case "end":
-                phases[phases.count - 1].end = UInt64(numbers[1])
-                phases[phases.count - 1].measured = Array(numbers.dropFirst(2).dropLast())
-                phases[phases.count - 1].clockReadings = numbers.last!
-            default: break
-            }
-        }
-    }
-}
 
 extension LiveTargetTests {
     @Suite struct WorkloadTests {
         /// These seeds start with two phases of about a second each, so that a short run sees whole ones.
         private static let programs: [(TestProgram, [String])] = [
             (.phaseWorkload, ["visible", "24"]), (.phaseWorkload, ["hidden", "24"]), (.algorithmWorkload, ["129"]),
+            (.phaseWorkload, ["steady", "24"]),
         ]
 
         /// Profiles a workload and returns its log with everything that was seen.
@@ -48,40 +18,40 @@ extension LiveTargetTests {
             _ program: TestProgram, _ arguments: [String], seconds: Double, rate: Double = 500
         ) throws -> (log: WorkloadLog, windows: [ProfileWindow], names: [String], profile: [String: Double]) {
             let target = try StackTarget(launching: program, arguments: arguments, in: products)
-            var text = target.output.availableData
-            let functions = WorkloadLog(String(decoding: text, as: UTF8.self)).functions
+            let output = WorkloadOutput(target.output)
             let profiler = try StackProfiler(
-                target, policy: PolicyConfiguration(kind: .fixedSegments, fixedRate: rate), functions: Set(functions)
+                target, policy: PolicyConfiguration(kind: .fixedSegments, fixedRate: rate), functions: Set(output.log.functions)
             )
             var windows: [ProfileWindow] = []
             try profiler.run(for: .seconds(seconds)) { windows.append($0) }
             kill(target.pid, SIGKILL)
-            text += target.output.readDataToEndOfFile()
-            return (WorkloadLog(String(decoding: text, as: UTF8.self)), windows, profiler.functions, profiler.profile)
+            return (output.finish(), windows, profiler.functions, profiler.profile)
         }
 
         @Test(arguments: programs)
         func samplesMatchTheLoggedTruth(program: TestProgram, arguments: [String]) throws {
             let result = try profile(program, arguments, seconds: 3)
-            let finished = result.log.phases.filter { $0.end != nil }
             var compared = 0
-            for phase in finished {
-                let total = phase.measured.reduce(0, +)
-                // The work follows the intended shares roughly; the measured ones are the truth.
-                let drift = zip(phase.measured, phase.intended).reduce(0) { $0 + abs($1.0 / total - $1.1) }
-                #expect(drift < 0.35, "\(program) drift")
-                // Reading the clock must stay below 1% of the time.
-                #expect(phase.clockReadings * result.log.clockNanoseconds < 0.01 * total)
-
+            for phase in result.log.phases {
+                guard let truth = phase.totals.last else { continue }
                 let samples = result.windows.flatMap(\.samples).filter {
-                    $0.uptimeNanoseconds >= phase.begin && $0.uptimeNanoseconds < phase.end!
+                    $0.uptimeNanoseconds >= phase.begin && $0.uptimeNanoseconds < truth.uptimeNanoseconds
                 }
                 guard samples.count >= 50 else { continue }
                 compared += 1
+                let total = truth.cpuNanoseconds.reduce(0, +)
+                // The work follows the intended shares roughly; the measured ones are the truth.
+                let drift = zip(truth.cpuNanoseconds, phase.intended).reduce(0) { $0 + abs($1.0 / total - $1.1) }
+                #expect(drift < 0.35, "\(program) drift")
+                // Reading the clock must stay below 1% of the time.
+                #expect(truth.clockReadings * result.log.clockNanoseconds < 0.01 * total)
+                // Units are done wherever time was spent.
+                #expect(zip(truth.cpuNanoseconds, truth.units).allSatisfy { $0 == 0 || $1 > 0 })
+
                 var error = 0.0
                 for (index, name) in result.log.functions.enumerated() {
                     let seen = samples.count { result.names[$0.function] == name }
-                    error += abs(Double(seen) / Double(samples.count) - phase.measured[index] / total)
+                    error += abs(Double(seen) / Double(samples.count) - truth.cpuNanoseconds[index] / total)
                 }
                 // With n samples of k functions, noise alone averages at most sqrt(k / n). GitHub's
                 // virtual machines reach only about 120 of the 500 samples per second.
@@ -96,12 +66,7 @@ extension LiveTargetTests {
         func onlyVisiblePhasesMoveTheCounters() throws {
             func change(_ kind: String) throws -> Double {
                 let result = try profile(.phaseWorkload, [kind, "24"], seconds: 3, rate: 10)
-                let ratios = result.log.phases.filter { $0.end != nil }.map { phase in
-                    let windows = result.windows.filter {
-                        $0.endUptimeNanoseconds - $0.durationNanoseconds >= phase.begin && $0.endUptimeNanoseconds <= phase.end!
-                    }
-                    return Double(windows.reduce(0) { $0 + $1.instructions }) / Double(windows.reduce(0) { $0 + $1.cycles })
-                }
+                let ratios = result.log.phases.filter(\.isFinished).compactMap { $0.instructionsPerCycle(in: result.windows) }
                 try #require(ratios.count >= 2)
                 return abs(ratios[1] / ratios[0] - 1)
             }
@@ -124,7 +89,7 @@ extension LiveTargetTests {
         @Test func aSteadyWorkloadHasOnePhase() throws {
             let log = try profile(.phaseWorkload, ["steady", "7"], seconds: 1).log
             #expect(log.phases.count == 1)
-            #expect(log.phases.first?.end == nil)
+            #expect(log.phases.first?.isFinished == false)
             #expect(abs((log.phases.first?.intended.reduce(0, +) ?? 0) - 1) < 0.001)
         }
     }
