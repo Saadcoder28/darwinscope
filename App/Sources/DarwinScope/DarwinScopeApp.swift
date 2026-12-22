@@ -17,7 +17,9 @@ struct DarwinScopeApp: App {
         if CommandLine.arguments.contains("--sample-data") {
             origin = .sample
             launchProblem = nil
-            model = MonitorModel(source: MockTelemetrySource(), inspectionPolicy: .sampleData)
+            model = MonitorModel(
+                source: MockTelemetrySource(), inspectionPolicy: .sampleData, detector: SampleFindingDetector()
+            )
         } else {
             origin = .live
             // No process may be inspected in detail until there are test workloads to allow.

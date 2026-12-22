@@ -115,6 +115,17 @@ import Testing
         )
     }
 
+    @Test(arguments: Appearance.allCases) func diagnostics(appearance: Appearance) throws {
+        let source = MockTelemetrySource(scenario: .memoryPressure)
+        let model = MonitorModel(source: source, detector: SampleFindingDetector())
+        var generator = source.makeGenerator(interval: .seconds(1))
+        for second in 0..<200 {
+            model.receive(generator.next(date: Date(timeIntervalSince1970: 1_800_000_000 + Double(second))))
+        }
+        #expect(!model.findings.isEmpty)
+        try render(DiagnosticsView(model: model) { _ in }, name: "diagnostics", appearance: appearance)
+    }
+
     @Test func dashboardUnderMemoryPressure() throws {
         try render(
             DashboardView(model: model(snapshots: 120, scenario: .memoryPressure)),
