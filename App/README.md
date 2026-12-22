@@ -66,3 +66,7 @@ never prints process names.
 
 `RenderingTests` draws each screen offscreen in both appearances and fails if one is blank. It
 does not judge the layout. To look at the images, set `DARWINSCOPE_RENDER_DIR` to a folder.
+
+`RedrawCostTests` prints what one more snapshot costs to show, and runs only when
+`DARWINSCOPE_BENCH` is set. Compare instructions rather than CPU time, which also depends on how
+fast the cores are running.
