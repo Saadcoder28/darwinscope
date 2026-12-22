@@ -28,11 +28,18 @@ public final class MonitorModel {
         }
     }
 
+    /// Ongoing findings first, the most severe at the top.
+    public private(set) var findings: [Finding] = []
+    /// False when nothing looks for bottlenecks, which is not the same as finding none.
+    public var hasDiagnostics: Bool { detector != nil }
+
     /// Nil when nothing is saved to disk.
     public let savedHistory: SavedHistory?
 
     @ObservationIgnored private let source: any TelemetrySource
     @ObservationIgnored private let inspectionPolicy: InspectionPolicy
+    /// One for the life of the model: it copes with pauses itself, and its IDs stay unique.
+    @ObservationIgnored private var detector: (any FindingDetector)?
     @ObservationIgnored private var session: Task<Void, Never>?
 
     public init(
@@ -40,8 +47,10 @@ public final class MonitorModel {
         interval: Duration = .seconds(1),
         history: TelemetryHistory = TelemetryHistory(),
         inspectionPolicy: InspectionPolicy = .nothing,
-        savedHistory: SavedHistory? = nil
+        savedHistory: SavedHistory? = nil,
+        detector: (any FindingDetector)? = nil
     ) {
+        self.detector = detector
         self.savedHistory = savedHistory
         self.source = source
         self.inspectionPolicy = inspectionPolicy
@@ -100,7 +109,17 @@ public final class MonitorModel {
         latest = snapshot
         history.append(snapshot, keeping: selection)
         savedHistory?.record(snapshot)
+        updateFindings(snapshot)
         if let sample = sample(for: selection) { selectedSample = sample }
+    }
+
+    private func updateFindings(_ snapshot: TelemetrySnapshot) {
+        guard let updated = detector?.add(snapshot) else { return }
+        findings = updated.sorted { lhs, rhs in
+            if lhs.isOngoing != rhs.isOngoing { return lhs.isOngoing }
+            if lhs.isOngoing, lhs.severity != rhs.severity { return lhs.severity > rhs.severity }
+            return (lhs.start, lhs.id) > (rhs.start, rhs.id)
+        }
     }
 
     private func sample(for identity: ProcessIdentity?) -> ProcessSample? {

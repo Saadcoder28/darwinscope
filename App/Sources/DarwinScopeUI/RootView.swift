@@ -9,7 +9,7 @@ public enum DataOrigin: Sendable {
 
 public struct RootView: View {
     enum Section: String, CaseIterable, Identifiable {
-        case dashboard, processes, history
+        case dashboard, processes, history, diagnostics
 
         var id: Self { self }
         var title: String {
@@ -17,6 +17,7 @@ public struct RootView: View {
             case .dashboard: "Dashboard"
             case .processes: "Processes"
             case .history: "History"
+            case .diagnostics: "Diagnostics"
             }
         }
         var symbol: String {
@@ -24,6 +25,7 @@ public struct RootView: View {
             case .dashboard: "gauge.with.dots.needle.50percent"
             case .processes: "list.bullet.rectangle"
             case .history: "clock.arrow.circlepath"
+            case .diagnostics: "stethoscope"
             }
         }
     }
@@ -41,7 +43,7 @@ public struct RootView: View {
 
     public var body: some View {
         NavigationSplitView {
-            List(Section.allCases, selection: $section) { section in
+            List(sections, selection: $section) { section in
                 Label(section.title, systemImage: section.symbol)
             }
             .navigationSplitViewColumnWidth(min: 150, ideal: 170)
@@ -52,6 +54,11 @@ public struct RootView: View {
                 case .dashboard: DashboardView(model: model)
                 case .processes: ProcessesView(model: model)
                 case .history: HistoryView(model: model)
+                case .diagnostics:
+                    DiagnosticsView(model: model) { finding in
+                        model.selection = finding.process
+                        section = .processes
+                    }
                 }
             }
             .navigationTitle((section ?? .dashboard).title)
@@ -61,6 +68,11 @@ public struct RootView: View {
             }
         }
         .frame(minWidth: 900, minHeight: 560)
+    }
+
+    /// Without a detector an empty Diagnostics screen would wrongly suggest that all is well.
+    private var sections: [Section] {
+        Section.allCases.filter { $0 != .diagnostics || model.hasDiagnostics }
     }
 
     @ViewBuilder private var notices: some View {
