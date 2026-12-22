@@ -33,8 +33,11 @@ let package = Package(
         .executableTarget(name: "FeasibilityChecks"),
         // Measures what one stack sample costs the profiler and its target.
         .executableTarget(name: "StackBenchmark", dependencies: ["DarwinScopeEngine", "SyntheticWorkload"]),
-        // Reads what the workloads log about themselves.
-        .target(name: "ExperimentSupport", dependencies: ["DarwinScopeEngine"]),
+        // Plans, conditions and data of the sampling experiments.
+        .target(name: "ExperimentSupport", dependencies: ["DarwinScopeEngine", "SamplingPolicies"]),
+        // Runs the experiments of docs/research/experiment-methodology.md.
+        .executableTarget(name: "ExperimentRunner", dependencies: ["ExperimentSupport", "PhaseWorkload", "AlgorithmWorkload"]),
+        .testTarget(name: "ExperimentSupportTests", dependencies: ["ExperimentSupport"]),
         // Whether sampling disturbs the counters that the adaptive policy reacts to.
         .executableTarget(name: "CounterCheck", dependencies: ["DarwinScopeEngine", "ExperimentSupport", "SamplingPolicies", "PhaseWorkload", "AlgorithmWorkload"]),
         .testTarget(name: "SamplingPoliciesTests", dependencies: ["SamplingPolicies"]),

@@ -25,6 +25,8 @@ public struct WorkloadLog: Sendable, Hashable, Codable {
     public private(set) var functions: [String] = []
     /// What one reading of the CPU clock costs.
     public private(set) var clockNanoseconds = 0.0
+    /// Calibrated CPU time of one unit of each function. Differs a little between launches.
+    public private(set) var unitNanoseconds: [Double] = []
     public private(set) var phases: [Phase] = []
 
     /// Skips incomplete lines, which a killed workload can leave at the end.
@@ -36,6 +38,7 @@ public struct WorkloadLog: Sendable, Hashable, Codable {
             switch line.prefix(while: { $0 != " " }) {
             case "functions": functions = fields.map(String.init)
             case "clock" where numbers.count == 1: clockNanoseconds = numbers[0]
+            case "unit" where numbers.count == count: unitNanoseconds = numbers
             case "begin" where numbers.count == 2 + count:
                 phases.append(Phase(begin: UInt64(numbers[1]), intended: numbers.dropFirst(2).map { $0 / 1e6 }))
             case let event where (event == "total" || event == "end") && numbers.count == 3 + 2 * count && !phases.isEmpty:
@@ -80,7 +83,8 @@ public final class WorkloadOutput: @unchecked Sendable {
     }
 
     /// What has been logged so far.
-    public var log: WorkloadLog { WorkloadLog(lock.withLock { String(decoding: data, as: UTF8.self) }) }
+    public var log: WorkloadLog { WorkloadLog(text) }
+    public var text: String { lock.withLock { String(decoding: data, as: UTF8.self) } }
 
     /// The whole log. Waits for the workload to exit, so end it first. Call this only once.
     public func finish() -> WorkloadLog {
