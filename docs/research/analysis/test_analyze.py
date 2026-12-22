@@ -132,7 +132,7 @@ class MemoryPressure(unittest.TestCase):
     def test_share_counts_only_measured_seconds(self):
         run = {"readings": [{"uptimeNanoseconds": t * S, "memoryPressureLevel": level, "swapUsedBytes": t * 1_000_000}
                             for t, level in ((1, 4), (2, 1), (3, 2), (4, 4), (5, 1), (6, 2))]}
-        self.assertEqual(a.memory_pressure(run, 1 * S, 5 * S), (0.5, 5.0))
+        self.assertEqual(a.memory_pressure(run, 1 * S, 5 * S), (0.5, 0.005))
 
     def test_older_runs_are_unknown_and_not_free_of_pressure(self):
         run = {"readings": [{"uptimeNanoseconds": 2 * S, "footprintBytes": 1}]}

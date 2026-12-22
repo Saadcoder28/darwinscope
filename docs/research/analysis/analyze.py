@@ -165,12 +165,12 @@ def ipc_shifts(run):
 
 def memory_pressure(run, first, last):
     """Share of the once-a-second readings with the whole Mac under memory pressure, and the most
-    swap in use in MB. NaN for runs recorded without them."""
+    swap in use in GB. NaN for runs recorded without them."""
     inside = [r for r in run["readings"] if first < r["uptimeNanoseconds"] <= last]
     levels = [r["memoryPressureLevel"] for r in inside if r.get("memoryPressureLevel") is not None]
     swap = [r["swapUsedBytes"] for r in inside if r.get("swapUsedBytes") is not None]
     return (float(np.mean(np.array(levels) > 1)) if levels else float("nan"),
-            max(swap) / 1e6 if swap else float("nan"))
+            max(swap) / 1e9 if swap else float("nan"))
 
 
 def measure(run):
@@ -183,7 +183,7 @@ def measure(run):
     memory = [r["footprintBytes"] for r in run["readings"] if first < r["uptimeNanoseconds"] <= last]
     row["memory_median_mb"] = np.median(memory) / 1e6 if memory else float("nan")
     row["memory_peak_mb"] = max(memory) / 1e6 if memory else float("nan")
-    row["pressure_share"], row["swap_peak_mb"] = memory_pressure(run, first, last)
+    row["pressure_share"], row["swap_peak_gb"] = memory_pressure(run, first, last)
     clock = [(sum(p["totals"][-1]["readings"] for p in run["log"]["phases"] if p["totals"]) * run["log"]["clock"]),
              sum(p["totals"][-1]["cpu"].sum() for p in run["log"]["phases"] if p["totals"])]
     row["clock_share"] = clock[0] / clock[1] if clock[1] else float("nan")
@@ -343,7 +343,7 @@ def pressure_rows(results):
                           "runs": len(cell), "runs_with_readings": len(known),
                           "runs_under_pressure": sum(r["pressure_share"] > 0 for r in known),
                           "time_under_pressure_percent": 100 * np.mean([r["pressure_share"] for r in known]),
-                          "swap_peak_mb": np.nanmax([r["swap_peak_mb"] for r in known])})
+                          "swap_peak_gb": np.nanmax([r["swap_peak_gb"] for r in known])})
     return table
 
 
