@@ -118,7 +118,7 @@ public struct ThreadSample: Sendable, Hashable, Codable, Identifiable {
         case running, stopped, waiting, uninterruptible, halted, unknown
     }
 
-    /// Unique for as long as the process lives.
+    /// Unique among the process's current threads. It can be reused after a thread ends.
     public var id: UInt64
     /// Nil when the thread was never named.
     public var name: String?
