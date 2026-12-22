@@ -107,11 +107,12 @@ Missing a target is a result to report, not a reason to change the target.
 
 ## 7. Procedure
 
-**Checks done before the freeze.** The engine workstream ran these on the development Mac with seeds 9001 to 9006, in a release build. The Mac was not quiet (4% to 34% busy).
+**Checks done before the freeze.** The engine workstream ran these on the development Mac with seeds 9001 to 9006, in a release build. The Mac was not quiet (4% to 34% busy). The cost figures are from a later run with the Mac 90% to 95% idle.
 
 | Question | Result | Consequence |
 | --- | --- | --- |
-| What does one sample cost? | Median 15.4 µs of profiler CPU at 4 frames and 85.1 µs at 125, one thread | Repeat on a quiet Mac before quoting |
+| What does one sample cost? | Median of about 12 µs of profiler CPU at 4 frames and 73 µs at 125, one thread | None. Budgets use measured CPU time |
+| Do samples match the log on S4? | Not at first: up to 14 percentage points too low for one function, because small library functions hid their caller. Within about 2.5 points after the fix | The capture also reads the link register |
 | Does sampling disturb its own trigger? | Instructions per cycle on S3 differed by at most 3% between 10 and 1000 samples per second | No change |
 | How often does the counter trigger fire falsely? | On S3, 0 times in 114 s at 10 per second and 9 times in 114 s at 1000, in four episodes where the target also got less CPU | Rule for disturbed runs, below |
 | Are changes visible to the counters? | S1: 17 of 17. S4: 14 of 23 | New simulation, and a higher minimum rate |
@@ -170,7 +171,7 @@ Run `xctrace` Time Profiler and CPU Profiler on S4 only, once Xcode is installed
 - The Mac has three types of core. A thread that moves between them can change its instructions per cycle without changing its behavior.
 - Programs that wait or sleep are not covered.
 - The budget is matched by tuning on each workload. A real profiler does not know its workload in advance, so this shows what the method can do, not what it does untuned.
-- **The saving is small in absolute terms for these targets.** They have one thread and shallow stacks, so even about 790 samples per second costs roughly 1.2% of a core. At the measured costs the same rate would take about 7% with 125 frames and about 8% with eight threads. Those cases are where adapting could matter, and this study does not test them.
+- **The saving is small in absolute terms for these targets.** They have one thread and shallow stacks, so even about 790 samples per second costs roughly 1% of a core. At the measured costs the same rate would take about 6% with 125 frames and about 8% with eight threads. Those cases are where adapting could matter, and this study does not test them.
 - The minimum rate was raised after seeing how many of S4's changes are hidden. That used pre-pilot seeds and simulation only.
 
 ## 11. Changes after the freeze
