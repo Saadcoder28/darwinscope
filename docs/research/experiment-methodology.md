@@ -1,6 +1,6 @@
 # Experiment methodology
 
-Status: draft 2, 2026-12-21. Workstream: research. Freeze sections 2 to 6 in Git **before** collecting any evaluation data. Record later changes with a date and reason.
+Status: draft 3, 2026-12-22. Workstream: research. Freeze sections 2 to 6 in Git **before** collecting any evaluation data. Record later changes with a date and reason.
 
 ## 1. Scope
 
@@ -14,7 +14,9 @@ Status: draft 2, 2026-12-21. Workstream: research. Freeze sections 2 to 6 in Git
 - Recorded traces contain test processes only. System-wide load is stored as totals, without process names.
 - Ask the owner before any step that needs administrator approval. System Integrity Protection stays on.
 
-If `task_for_pid` on our own test programs needs an administrator prompt that is not approved, the test programs will sample their own threads from inside. That needs no permission, but its overhead figures would not apply to an external profiler, so the report must say so.
+**How the profiler gets access.** Each test program sends its own task port to the profiler at startup, before the first workload phase begins. The profiler then samples it from outside, so overhead figures describe an external profiler. This needed no administrator prompt in a check with a C program (V17 in the [feasibility document](../api-feasibility.md), section 8). It must still be confirmed for each workload generator, including any written in Swift, before data collection.
+
+The report must state that targets cooperate in this way. The results therefore say nothing about access to programs that do not.
 
 ## 2. Hypotheses
 

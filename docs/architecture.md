@@ -1,6 +1,6 @@
 # DarwinScope architecture
 
-Status: proposal, 2026-12-21. Workstream: research. The engine workstream owns the engine code. Where the two differ, the code wins and this document gets updated. Apart from `DarwinScopeTelemetry`, the module names below are proposals.
+Status: proposal, 2026-12-22. Workstream: research. The engine workstream owns the engine code. Where the two differ, the code wins and this document gets updated. Apart from `DarwinScopeTelemetry`, the module names below are proposals.
 
 ## 1. Shape
 
@@ -110,13 +110,14 @@ The policy receives (1). The UI shows (2), including the cost of drawing. The ef
 | `EPERM` | Mark restricted. Retry only if identity changes |
 | `ESRCH` | Mark exited, close the series |
 | Counter goes backwards | Drop the interval, count it, do not clamp to zero |
+| Task port not received, or its pid does not match | Refuse stack sampling for that target and report why. Keep process counters running |
 | Clamped `int32_t` counter | Mark unavailable |
 | Sleep detected | Start a new segment |
 | SQLite error or full disk | Keep live view running, stop history, tell the user |
 
 ## 8. Privacy and security
 
-- **Stack sampling accepts only targets that the profiler launched itself**, from a list of this repository's test programs. The check sits in the collector, next to `task_for_pid`, so no caller can skip it. It compares the full process identity, not just the pid.
+- **Stack sampling accepts only targets that the profiler launched itself**, from a list of this repository's test programs. The test program sends its own task port to the profiler, and the collector never calls `task_for_pid`. The check sits in the collector, where the port arrives, so no caller can skip it: `pid_for_task` must return the pid the collector spawned. The collector does not reap the child before the check, so that pid cannot have been reused.
 - Process counters contain no memory contents. Experiments still record test processes only.
 - Process names, paths and activity are personal data. Keep everything on the Mac, with no network code.
 - Do not collect command-line arguments by default. They can contain secrets.
@@ -136,6 +137,7 @@ The policy receives (1). The UI shows (2), including the cost of drawing. The ef
 | 6 | Direct SQLite | A wrapper package | No dependency, small API surface |
 | 7 | IOReport left out | Include power detail | Private and reported broken on macOS 27 |
 | 8 | Stack targets limited to our own test programs | Any process the system allows | Owner's rule, and keeps personal data out of reach |
+| 9 | Test programs hand over their own task port | `task_for_pid` with the debugger entitlement | No administrator prompt or special entitlement. Works only for programs that cooperate, which fits decision 8. See [feasibility](api-feasibility.md), section 5 |
 
 ## 10. Integration milestones
 
