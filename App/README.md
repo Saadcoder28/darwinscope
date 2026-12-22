@@ -45,14 +45,28 @@ engine. The app allows nothing on live data for now. Later it should allow only 
 holds the project's own test workloads. The process list and its basic CPU and memory totals are not
 affected.
 
+## Saved history
+
+Live runs save CPU, memory, compressor and swap totals to
+`~/Library/Application Support/DarwinScope/history.sqlite`, readable by its owner only. The
+engine's `DarwinScopeStore` keeps one-second values for an hour, ten-second averages for a day and
+one-minute averages for 30 days. Processes are not saved, because their names are personal data.
+Quitting waits for the last readings to be written. The History screen can delete everything.
+
+Sample data is never saved. For development runs, use another folder:
+
+```bash
+App/Scripts/swift.sh run DarwinScope --history-folder /tmp/darwinscope-history
+```
+
 ## Interface (`DarwinScopeUI`)
 
 `RootView` holds the sidebar, the sampling controls and a banner that stays up while the data is
 invented. `TimeSeriesChart` is the shared chart: one series, a crosshair on hover, gaps where
 nothing was measured.
 
-The History screen shows what is still in memory, as charts or as a table of every reading.
-Nothing is written to disk yet, so history ends when the app quits.
+The History screen shows this session's readings from memory, as charts or as a table. It can
+also show averages for the last day, week or 30 days, which are saved on disk.
 
 Accessibility rules:
 
