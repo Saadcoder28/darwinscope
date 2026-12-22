@@ -1,6 +1,8 @@
 #ifndef WORKLOADSUPPORT_H
 #define WORKLOADSUPPORT_H
 
+#include "WorkloadRandom.h"
+
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -28,6 +30,7 @@ typedef struct {
 // mach_absolute_time in other units:
 //   functions <name>...
 //   clock <ns that one reading of the CPU clock takes>
+//   unit <CPU ns that one unit of each function took when it was calibrated>...
 //   begin <phase> <time> <intended share of each function, in millionths>...
 //   total <phase> <time> <CPU ns measured in each function>... <units done by each>... <clock readings>
 //   end <phase> <time> <the same>

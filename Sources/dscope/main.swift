@@ -1,3 +1,4 @@
+import DarwinScopeDiagnostics
 import DarwinScopeEngine
 import DarwinScopeTelemetry
 import Foundation
@@ -45,6 +46,23 @@ func megabytes(_ bytes: UInt64) -> String { String(format: "%.1f MB", Double(byt
 func percent(_ fraction: Double) -> String { String(format: "%.1f%%", fraction * 100) }
 func milliseconds(_ nanoseconds: UInt64) -> String { String(format: "%.2f ms", Double(nanoseconds) / 1e6) }
 
+func describe(_ finding: Finding) -> String {
+    func value(_ value: Double, _ unit: Finding.Evidence.Unit) -> String {
+        switch unit {
+        case .fraction: percent(value)
+        case .cores: String(format: "%.1f cores", value)
+        case .level: value >= 2 ? "critical" : "warning"
+        case .bytes: megabytes(UInt64(max(value, 0)))
+        case .bytesPerSecond: megabytes(UInt64(max(value, 0))) + "/s"
+        }
+    }
+    let process = finding.process.map { ", \($0.pid) \(finding.processName ?? "")" } ?? ""
+    let evidence = finding.evidence.map {
+        "\($0.metric.rawValue) \(value($0.observed, $0.unit)), limit \(value($0.threshold, $0.unit)), for \(Int($0.seconds)) s"
+    }
+    return "\(finding.severity.rawValue) \(finding.kind.rawValue)\(process): \(evidence.joined(separator: "; "))"
+}
+
 // Output to a file or pipe is block-buffered by default, which would delay live snapshots and
 // lose the last ones when the tool is interrupted.
 setlinebuf(stdout)
@@ -77,6 +95,7 @@ if let pid {
 let encoder = JSONEncoder()
 encoder.dateEncodingStrategy = .iso8601
 var printed = 0
+var detector = BottleneckDetector()
 for await snapshot in source.snapshots(configuration: SamplingConfiguration(interval: .milliseconds(interval))) {
     if json {
         print(String(decoding: try encoder.encode(snapshot), as: UTF8.self))
@@ -101,6 +120,7 @@ for await snapshot in source.snapshots(configuration: SamplingConfiguration(inte
             let cpu = metrics.cpuUsage.map(percent) ?? "-"
             print("  \(process.identity.pid)\t\(cpu)\t\(megabytes(metrics.physicalFootprintBytes))\t\(process.name)")
         }
+        for finding in detector.add(snapshot) where finding.end == nil { print("  * \(describe(finding))") }
         for issue in snapshot.issues { print("  ! \(issue.subsystem.rawValue): \(issue.message)") }
     }
     printed += 1

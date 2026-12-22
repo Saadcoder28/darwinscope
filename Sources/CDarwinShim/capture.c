@@ -7,8 +7,9 @@
 static uint64_t strip(uint64_t address) { return address & 0x00007fffffffffffULL; }
 
 kern_return_t ds_capture_stack(mach_port_t task, thread_act_t thread, uint64_t *frames,
-                               uint32_t capacity, uint32_t *count, uint64_t *suspended_ns) {
+                               uint32_t capacity, uint32_t *count, uint64_t *link, uint64_t *suspended_ns) {
     *count = 0;
+    *link = 0;
     *suspended_ns = 0;
     // Suspending a thread of this process could stop the one that has to resume it.
     if (task == mach_task_self()) return KERN_INVALID_ARGUMENT;
@@ -22,6 +23,7 @@ kern_return_t ds_capture_stack(mach_port_t task, thread_act_t thread, uint64_t *
     status = thread_get_state(thread, ARM_THREAD_STATE64, (thread_state_t)&state, &size);
     if (status == KERN_SUCCESS && capacity > 0) {
         frames[(*count)++] = strip((uint64_t)arm_thread_state64_get_pc(state));
+        *link = strip((uint64_t)arm_thread_state64_get_lr(state));
         uint64_t frame = strip((uint64_t)arm_thread_state64_get_fp(state));
         while (*count < capacity && frame != 0 && frame % 8 == 0) {
             uint64_t record[2];  // The caller's frame pointer, then the return address.

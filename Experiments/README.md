@@ -1,0 +1,72 @@
+# Running the experiments
+
+`ExperimentRunner` carries out section 7 of the [methodology](../docs/research/experiment-methodology.md): it decides the order, waits for a quiet Mac, runs our own test programs under each policy, repeats disturbed runs and saves the raw data. It computes no error, so nothing it decides depends on the results.
+
+## Steps
+
+```sh
+swift build -c release
+.build/release/ExperimentRunner plan first     # list the runs of a stage and their duration
+.build/release/ExperimentRunner run trace <data>
+```
+
+| Step | Command | Runs | Hours |
+| --- | --- | --- | --- |
+| 1. Record fast traces for tuning | `run trace <data>` | 20 | 0.9 |
+| 2. Measure what fixed rates cost | `run floor <data>`, `run baseline <data>` | 28 | 1.3 |
+| 3. Choose target sample counts | `choose <data> Experiments/tuned.json`, then commit the file | | |
+| 4. Check their cost live | `run verify <data> --round 1 --tuned Experiments/tuned.json` | 36 | 1.6 |
+| 5. If one is off by more than 5% | `choose <data> Experiments/tuned.json --round 1`, commit, `run verify … --round 2`. At most three rounds, each followed by `choose` | | |
+| 6. Pilot | `run pilot <data> --tuned Experiments/tuned.json` | 12 | 0.5 |
+| 7. First pass | `run first <data> --tuned Experiments/tuned.json` | 170 | 7.7 |
+| 8. Second pass | `run second <data> --tuned Experiments/tuned.json` | 80 | 3.6 |
+| 9. One hour of S4 (L1) | `run sustained <data> --tuned Experiments/tuned.json` | 1 | 1.0 |
+| 10. Bursty processes (C1) | `bursts <data>` | 3 | 0.1 |
+| 11. Cost of reading all counters (H3) | `counter-cost <data>` | 1 | 0.03 |
+
+- `<data>` must lie outside the git checkout, for example in `../experiment-data`. Inside it, the new files would count as uncommitted changes, and the runner would refuse to start.
+- `verify` skips target sample counts that an earlier round has checked. After round 3, `choose … --round 3` keeps the closest count that was checked in any round, and prints how far off it was.
+- Every stage except `trial` needs a release build, a committed checkout and mains power.
+- Before each run, six 5-second readings of system CPU in a row must be below 5% with a nominal thermal state. After 10 minutes without that, the session stops.
+- To go on after a stop, repeat the command. Finished runs are kept. What a cut-off run left behind moves to `interrupted-<time>/`.
+- `run trial <data> --tuned <file> --seconds 4 --no-wait` tries out the tools in about a minute, on seeds that no experiment uses.
+
+## Data
+
+Each stage has a directory in `<data>`; `verify` has one per round. All times are nanoseconds of `CLOCK_UPTIME_RAW`, which is `mach_absolute_time` in other units.
+
+**`session-<time>.json`**: Mac model, core counts, macOS, compiler, commit and power state, once per start of the runner.
+
+**`<run>.json`**: one per run. A run without this file is incomplete.
+
+| Field | Meaning |
+| --- | --- |
+| `run` | ID, block, seed, whether it is a repeat, and the condition: workload, policy and budget in baseline samples per second. No policy means no sampling |
+| `configuration` | Settings of the policy. `targetSamples` applies to the adaptive policies and `fixedRate` to the others |
+| `measuredFrom`, `measuredSeconds` | The measured part, after the warm-up |
+| `functions` | Names for the function numbers. The first, `?`, stands for samples in no timed function. Functions that were never sampled are missing |
+| `profilerShare` | CPU time of the profiling thread over wall time for the whole run, warm-up included. 1 is one core |
+| `quietReadings` | System CPU before the run, one reading per 5 s |
+| `readings` | Once a second: system CPU, thermal state and memory of the profiler's process. System values are totals and never name a process |
+| `targetShares` | The target's share of one core in each measured second |
+| `isDisturbed` | More than two of those below 0.9, or a thermal state that was not nominal |
+| `replayMatches` | Whether replaying the windows gave the same detections as the live run. Anything but `true` in a sampled run is a bug |
+
+**`<run>.windows.jsonl`**: one line per 50 ms window, warm-up included: end time, duration, rate asked for, samples as time and function number, the target's instructions, cycles and CPU time, the profiler's CPU time, and `change` (`counters` or `stacks`) if the policy detected one.
+
+**`<run>.estimates.jsonl`**: line *n* is the policy's estimate at the end of window *n*: one share per entry of `functions`. All zeros before the first sample. It comes from replaying the policy code after the run, so that computing it costs the profiler nothing.
+
+**`<run>.log`**: what the workload says it really did. [`WorkloadSupport.h`](../Sources/WorkloadSupport/include/WorkloadSupport.h) describes the lines. A phase starts at its `begin` line. The last line can be cut off, because the workload is killed at the end.
+
+A disturbed run is repeated once at the end of its block, as `<run>-repeat`. Both stay.
+
+### The second experiment
+
+`bursts/` holds two files for each seed, from 50 processes of our own `BurstWorkload`:
+
+- **`C1-<seed>.log`**: one line per event. `process <number> <pid> <mean burst>` comes first, then `burst` and `pause` lines with the number, the time and the process's own CPU time when a burst starts and ends.
+- **`C1-<seed>.reads.jsonl`**: one line per 50 ms round, with the time of each reading and the CPU time since the process started, in the order of the process numbers. The kernel updates that counter late, by up to about 11 ms.
+
+`C1-<seed>.quiet.json` holds the readings of the quiet check. It is written last, so a seed without it is incomplete.
+
+`counter-cost/cost.json` has totals only: the CPU time spent on reading, the mean number of processes, and separately the CPU time for listing the processes once a second. It names no process.

@@ -33,6 +33,38 @@ extension LiveTargetTests {
             #expect(frames.allSatisfy { $0.function == nil && $0.image == nil })
         }
 
+        @Test func findsTheCallerThatAFunctionWithoutAFrameHides() throws {
+            let program = try workloadSymbols()
+            // As if loaded where it was linked for.
+            let symbolizer = Symbolizer(program: program, name: "SyntheticWorkload", loadAddress: program.text.lowerBound, images: [])
+            func address(_ name: String) throws -> UInt64 {
+                try #require(program.functions.first { $0.name == name }).address + 8
+            }
+            func names(_ addresses: [UInt64], link: UInt64) -> [String?] {
+                let sample = StackSample(
+                    threadID: 1, uptimeNanoseconds: 0, addresses: addresses, linkAddress: link, suspendedNanoseconds: 0
+                )
+                #expect(symbolizer.frames(of: sample).map(\.function) == expected)
+                return [symbolizer.innermostProgramFunction(of: sample, among: ["work_a", "caller"])]
+            }
+            let main = try address("main"), caller = try address("caller"), work = try address("work_a")
+            // Outside the program, as in a system library.
+            let library: UInt64 = 8
+
+            // A library function called by work_a, which is missing from the frames.
+            var expected: [String?] = [nil, "work_a", "caller", "main"]
+            #expect(names([library, caller, main], link: work) == ["work_a"])
+            // Before its first call, a function's link register repeats what is on the stack.
+            expected = ["work_a", "caller", "main"]
+            #expect(names([work, caller, main], link: caller) == ["work_a"])
+            // After one, it points into the function itself.
+            #expect(names([work, caller, main], link: work + 4) == ["work_a"])
+            // Unknown.
+            #expect(names([work, caller, main], link: 0) == ["work_a"])
+            expected = [nil, "caller", "main"]
+            #expect(names([library, caller, main], link: 0) == ["caller"])
+        }
+
         @Test func findsTheFunctionThatContainsAnAddress() throws {
             let symbols = try workloadSymbols()
             let index = try #require(symbols.functions.firstIndex { $0.name == "work_a" })

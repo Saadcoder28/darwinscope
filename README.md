@@ -17,8 +17,9 @@ DarwinScope reads CPU, memory and process data directly from the Darwin kernel, 
 | Per-process CPU and memory | Working, in the app and `dscope`, for the user's own processes |
 | Per-process disk activity and power estimate | Working, in the app and `dscope --json` |
 | Thread list for one selected process | Working, in `dscope` only. Turned off in the app on live data |
-| Charts and session history | Working, in the app. History is lost when the app quits |
-| History saved to disk | Storage module built and tested, not yet used by the app or `dscope` |
+| Live charts | Working, in the app |
+| Bottleneck detection | Working in `dscope`: busy cores, memory pressure, growing swap, and processes with lasting CPU use, disk use or memory growth. Not in the app yet |
+| History saved to disk | Working, in the app: total CPU, memory and swap for up to 30 days. Not in `dscope` yet |
 | Call-stack sampling | Stacks with function names for this repository's own test programs, as a library. Not in `dscope` or the app yet |
 | Bottleneck detection | Planned |
 | Adaptive sampling | Policies and a profiler that follows them, tested on a synthetic program. Not evaluated yet |
@@ -68,6 +69,7 @@ The app's views and state depend only on a small shared interface, not on the en
 | [`Sources/DarwinScopeTelemetry`](Sources/DarwinScopeTelemetry) | Snapshot types and the `TelemetrySource` protocol. Makes no system calls |
 | [`Sources/DarwinScopeEngine`](Sources/DarwinScopeEngine) | Collectors, scheduling, thread inspection and stack capture |
 | [`Sources/DarwinScopeStore`](Sources/DarwinScopeStore) | Aggregated history in a local SQLite database |
+| [`Sources/DarwinScopeDiagnostics`](Sources/DarwinScopeDiagnostics) | Rules that find bottlenecks in snapshots |
 | [`Sources/SamplingPolicies`](Sources/SamplingPolicies) | Fixed and adaptive sampling policies. Pure functions, no system calls |
 | [`Sources/CDarwinShim`](Sources/CDarwinShim) | C code for launching a test program and reading its stacks |
 | [`Sources/dscope`](Sources/dscope) | Command-line tool |
@@ -75,9 +77,11 @@ The app's views and state depend only on a small shared interface, not on the en
 | [`Sources/WorkloadSupport`](Sources/WorkloadSupport) | Runs seeded phases of work and logs the true time in each function |
 | [`Sources/PhaseWorkload`](Sources/PhaseWorkload) | Experiment workloads S1 to S3, with changes that the counters show, changes that they miss, and none |
 | [`Sources/AlgorithmWorkload`](Sources/AlgorithmWorkload) | Experiment workload S4, a Swift program that sorts, compresses and hashes |
+| [`Sources/BurstWorkload`](Sources/BurstWorkload) | One process of experiment workload C1, which computes in bursts and sleeps in between |
 | [`Sources/StoreBenchmark`](Sources/StoreBenchmark) | Measures the cost of recording, storing and reading history |
 | [`Sources/StackBenchmark`](Sources/StackBenchmark) | Measures the cost of a stack sample |
-| [`Sources/ExperimentSupport`](Sources/ExperimentSupport) | Reads what the workloads log about themselves |
+| [`Sources/ExperimentSupport`](Sources/ExperimentSupport) | Plan, conditions and data of the sampling experiments |
+| [`Sources/ExperimentRunner`](Sources/ExperimentRunner) | Runs the [sampling experiments](Experiments/README.md) and saves their raw data |
 | [`Sources/CounterCheck`](Sources/CounterCheck) | Measures whether sampling disturbs instructions per cycle, and how often that causes false changes |
 | [`Sources/FeasibilityChecks`](Sources/FeasibilityChecks) | Records the kernel behavior that the engine relies on |
 | [`App`](App) | SwiftUI app, in its own package |
@@ -119,6 +123,7 @@ GitHub Actions builds and tests the engine and the app on macOS 26 for pull requ
 ## Privacy and security
 
 - Everything stays on the Mac. There is no network code.
+- On live data, the app saves total CPU, memory and swap use to `~/Library/Application Support/DarwinScope`, in a file that only the user's own account can read. It saves no process names. The History screen can delete everything.
 - DarwinScope does not need root, private entitlements or changes to System Integrity Protection.
 - The app cannot read the threads of any process on live data. `dscope --pid` reads only the process it is given.
 - Stack sampling accepts only test programs from this repository that DarwinScope launched itself. Each one hands over access to itself, so other processes stay out of reach and no administrator approval is needed.
@@ -134,7 +139,7 @@ GitHub Actions builds and tests the engine and the app on macOS 26 for pull requ
 
 ## Roadmap
 
-1. History on disk in the app and `dscope`
+1. History on disk in `dscope` (done in the app)
 2. Function names for sampled stacks, a sampling schedule and bottleneck detection
 3. Adaptive sampling
 4. Controlled experiments, published with raw data
