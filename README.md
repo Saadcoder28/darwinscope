@@ -105,7 +105,7 @@ The research question is whether a profiler can sample call stacks less often wi
 - **Evidence so far is simulation only**, using invented data. In a model of the planned experiment, error was 13% to 25% lower than the main baseline. No accuracy result from a real Mac exists yet.
 - **The idea builds on earlier work**, especially Sembrant et al. (2011). The aim is a measured evaluation on macOS, not a new class of algorithm.
 - **Success thresholds are written down before data is collected**, and negative results will be reported.
-- **A rehearsal already paid off.** Comparing trial samples with a test program's own timing showed that small library routines hid their caller, so one function got 66% of the samples when it used 79% of the time. The capture now reads the link register too, and in the phases with the largest error, samples and timing agree to within about 2 percentage points.
+- **A rehearsal already paid off.** Comparing trial samples with a test program's own timing showed that small library routines hid their caller, so one function got 66% of the samples when it used 79% of the time. The capture now reads the link register too. In a later check, samples gave 78% for a true 79%.
 
 | Document | Contents |
 | --- | --- |
