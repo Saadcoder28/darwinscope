@@ -38,6 +38,8 @@ import Testing
         #expect(AxisScale.bytes(upTo: 0).upperBound == 1_048_576)
         #expect(AxisScale.bytes(upTo: 940 * 1_048_576).upperBound == 1_073_741_824)
         #expect(AxisScale.bytes(upTo: .greatestFiniteMagnitude).upperBound.isFinite)
+        #expect(AxisScale.overhead(upTo: 0.0021) == 0...0.004)
+        #expect(AxisScale.overhead(upTo: 0.005) == 0...0.008)
         #expect(AxisScale.cores(upTo: 0.2) == 0...1)
         #expect(AxisScale.cores(upTo: 3.1) == 0...4)
         #expect(AxisScale.cores(upTo: 4.6) == 0...8)

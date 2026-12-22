@@ -9,19 +9,21 @@ public enum DataOrigin: Sendable {
 
 public struct RootView: View {
     enum Section: String, CaseIterable, Identifiable {
-        case dashboard, processes
+        case dashboard, processes, history
 
         var id: Self { self }
         var title: String {
             switch self {
             case .dashboard: "Dashboard"
             case .processes: "Processes"
+            case .history: "History"
             }
         }
         var symbol: String {
             switch self {
             case .dashboard: "gauge.with.dots.needle.50percent"
             case .processes: "list.bullet.rectangle"
+            case .history: "clock.arrow.circlepath"
             }
         }
     }
@@ -47,6 +49,7 @@ public struct RootView: View {
                 switch section ?? .dashboard {
                 case .dashboard: DashboardView(model: model)
                 case .processes: ProcessesView(model: model)
+                case .history: HistoryView(model: model)
                 }
             }
             .navigationTitle((section ?? .dashboard).title)
@@ -82,7 +85,9 @@ struct Notice: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 7)
             .frame(maxWidth: .infinity, alignment: .leading)
+            // Opaque underneath, so the text stays readable whatever is behind the banner.
             .background(Theme.warning.opacity(0.18))
+            .background(Theme.surface)
     }
 }
 
