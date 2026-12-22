@@ -14,11 +14,13 @@ let package = Package(
         // build against it and supply its own mock source.
         .target(name: "DarwinScopeTelemetry"),
         // Everything that talks to the kernel.
-        .target(name: "DarwinScopeEngine", dependencies: ["DarwinScopeTelemetry", "CDarwinShim"]),
+        .target(name: "DarwinScopeEngine", dependencies: ["DarwinScopeTelemetry", "CDarwinShim", "SamplingPolicies"]),
         // C code for what Swift cannot do safely, such as working while a thread is suspended.
         .target(name: "CDarwinShim"),
         // Test program for the stack sampler, with functions that use known shares of CPU time.
         .executableTarget(name: "SyntheticWorkload", dependencies: ["CDarwinShim"]),
+        // When to take the next stack sample. Pure functions, so they also run in replay.
+        .target(name: "SamplingPolicies"),
         // Aggregated history in SQLite. Works with snapshots from any source.
         .target(name: "DarwinScopeStore", dependencies: ["DarwinScopeTelemetry"]),
         // Command-line front end, also used to compare the engine with ps and vm_stat.
@@ -27,8 +29,9 @@ let package = Package(
         .executableTarget(name: "FeasibilityChecks"),
         // Measures what one stack sample costs the profiler and its target.
         .executableTarget(name: "StackBenchmark", dependencies: ["DarwinScopeEngine", "SyntheticWorkload"]),
+        .testTarget(name: "SamplingPoliciesTests", dependencies: ["SamplingPolicies"]),
         .testTarget(name: "DarwinScopeTelemetryTests", dependencies: ["DarwinScopeTelemetry"]),
-        .testTarget(name: "DarwinScopeEngineTests", dependencies: ["DarwinScopeEngine", "SyntheticWorkload"]),
+        .testTarget(name: "DarwinScopeEngineTests", dependencies: ["DarwinScopeEngine", "SyntheticWorkload", "SamplingPolicies"]),
         // Measures what history costs to record, store and read, with synthetic snapshots.
         .executableTarget(name: "StoreBenchmark", dependencies: ["DarwinScopeStore"]),
         .testTarget(name: "DarwinScopeStoreTests", dependencies: ["DarwinScopeStore"]),
