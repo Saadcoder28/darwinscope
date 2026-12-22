@@ -143,8 +143,8 @@ extension LiveTargetTests {
         }
 
         @Test func neverSuspendsItsOwnThreads() {
-            var frames: [UInt64] = [0], count: UInt32 = 0, suspended: UInt64 = 0
-            #expect(ds_capture_stack(mach_task_self_, mach_thread_self(), &frames, 1, &count, &suspended) == KERN_INVALID_ARGUMENT)
+            var frames: [UInt64] = [0], count: UInt32 = 0, link: UInt64 = 0, suspended: UInt64 = 0
+            #expect(ds_capture_stack(mach_task_self_, mach_thread_self(), &frames, 1, &count, &link, &suspended) == KERN_INVALID_ARGUMENT)
         }
     }
 }

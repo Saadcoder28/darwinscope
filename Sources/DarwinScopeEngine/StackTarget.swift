@@ -28,6 +28,10 @@ public struct StackSample: Sendable, Hashable {
     public var uptimeNanoseconds: UInt64
     /// The instruction being executed, then return addresses, innermost first.
     public var addresses: [UInt64]
+    /// The link register. A function without a frame of its own, as many small library routines
+    /// are, hides its caller from `addresses`, and this is then the return address into it. In
+    /// other functions it can be out of date. 0 if unknown.
+    public var linkAddress: UInt64 = 0
     /// How long the thread was stopped to take the sample.
     public var suspendedNanoseconds: UInt64
 }
@@ -102,14 +106,14 @@ public final class StackTarget {
         for index in 0..<Int(count) {
             guard let id = Self.identifier(of: threads[index]) else { continue }
             var length: UInt32 = 0
-            var suspended: UInt64 = 0
+            var link: UInt64 = 0, suspended: UInt64 = 0
             let uptime = Clock.uptimeNanoseconds()
             guard ds_capture_stack(
-                task, threads[index], frames.baseAddress, UInt32(frames.count), &length, &suspended
+                task, threads[index], frames.baseAddress, UInt32(frames.count), &length, &link, &suspended
             ) == KERN_SUCCESS else { continue }
             samples.append(StackSample(
                 threadID: id, uptimeNanoseconds: uptime, addresses: Array(frames.prefix(Int(length))),
-                suspendedNanoseconds: suspended
+                linkAddress: link, suspendedNanoseconds: suspended
             ))
         }
         return samples
