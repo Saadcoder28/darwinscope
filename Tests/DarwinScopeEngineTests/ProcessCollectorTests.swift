@@ -40,9 +40,9 @@ private func withChild<T>(_ path: String, _ arguments: [String], _ body: (Proces
         #expect(ProcessRates(from: counters(at: 5), to: counters(at: 5, cpu: 1)) == nil)
     }
 
-    @Test func aCounterThatGoesBackIsZero() throws {
-        let rates = try #require(ProcessRates(from: counters(at: 0, cpu: 10), to: counters(at: 10, cpu: 5)))
-        #expect(rates.cpuUsage == 0)
+    @Test func aCounterThatGoesBackHasNoRate() {
+        #expect(ProcessRates(from: counters(at: 0, cpu: 10), to: counters(at: 10, cpu: 5)) == nil)
+        #expect(ProcessRates(from: counters(at: 0, energy: 10), to: counters(at: 10, energy: 5)) == nil)
     }
 }
 
