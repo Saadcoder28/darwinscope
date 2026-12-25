@@ -5,13 +5,14 @@ import Darwin
 /// and fewer than asked for.
 ///
 /// This uses the documented way to ask for an exact timer, and leaves the thread's priority alone.
-final class PreciseTimer {
+public final class PreciseTimer {
     private let queue = kqueue()
 
+    public init() {}
     deinit { if queue >= 0 { close(queue) } }
 
     /// Blocks the thread until the given uptime. Returns at once if that has passed.
-    func wait(until uptimeNanoseconds: UInt64) {
+    public func wait(until uptimeNanoseconds: UInt64) {
         let now = Clock.uptimeNanoseconds()
         guard uptimeNanoseconds > now else { return }
         let ticks = mach_absolute_time() + MachTimebase.system.ticks(nanoseconds: uptimeNanoseconds - now)
