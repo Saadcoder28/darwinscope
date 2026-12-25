@@ -179,8 +179,41 @@ Run `xctrace` Time Profiler and CPU Profiler on S4 only, once Xcode is installed
 
 ## 11. Changes after the freeze
 
+### Memory pressure is recorded
+
 | Date | Change | Reason |
 | --- | --- | --- |
 | 2026-12-22, before any tuning, pilot or evaluation run | Memory pressure level and swap in use of the whole Mac are recorded: once a second in every run from the pilot on, and every 10 s in a separate log during tuning | A trial met memory pressure at warning level, which the check before each run does not look at. Pressure could shift instructions per cycle, which the method uses as its trigger |
 
 This only adds a measurement. It does not stop, repeat or exclude a run, and no hypothesis, target or criterion changed. The report states how much of the time each condition was under pressure.
+
+### The profiler wakes up on time
+
+| Date | Change | Reason |
+| --- | --- | --- |
+| 2026-12-24, before any tuning, pilot or evaluation run | The profiling thread waits with a strict timer (`kevent64` with `NOTE_CRITICAL`). Its scheduling and priority stay the same | macOS ends ordinary waits late to save power, most of all with the display off. Samples came late, and fewer came than were asked for |
+
+A trial with the screen locked failed its limits for the sampling rate, which had been set beforehand. After the change it passed with the same limits:
+
+| Measured on the development Mac | Before | After |
+| --- | --- | --- |
+| Samples per second when 50 are asked for, screen locked | 34 to 37 | 47 to 51 |
+| Samples per second when 1000 are asked for, screen locked | 660 and 663 | 958 |
+| Longest 50 ms window at 50 per second, screen locked | 60.0 ms | 50.1 ms |
+| Profiler CPU on S4 at 50 per second, share of one core | 0.07% and 0.08% | 0.11% and 0.12% |
+| Profiler CPU on S4 at 1000 per second | 0.94% and 1.00% | 1.55% and 1.61% |
+
+The problem is not limited to a locked screen. In earlier trials whose screen state was not recorded, 50 per second gave about 40, and one window in ten lasted about 60 ms.
+
+What this means for the study:
+
+- **No hypothesis, target, criterion or policy setting changed.** Every policy waits in the same way, so the change favors none by design.
+- **Budgets keep their definition but cost more CPU time**, because the baseline now takes nearly all the samples it asks for. Each sample also costs about 10% more.
+- **Tuning, pilot and evaluation must all use the strict timer.** Values tuned with one kind of wait do not hold for the other.
+- **Some results in section 7 describe the old waits:** about 790 samples per second at most, and the number of false triggers. The expected outcome in section 6 was simulated with that maximum rate, and has not been simulated again.
+- **Sampling still does not disturb the trigger.** On S3, instructions per cycle differed by at most 0.14% between 10 and 1000 samples per second.
+- The other measuring programs, C1 and H3, still wait the old way. They need the same change before they run.
+
+### Other apps stayed open during tuning
+
+Section 7 asks for other apps to be closed. In the tuning session that began on 2026-12-24 they were left open but unused, and memory pressure was at warning level at the start. The check for a quiet Mac before each run still applied. Tuning looks only at CPU cost, never at error. The report must repeat this.
