@@ -1,0 +1,8 @@
+2026-12-24 23:51:41 power: AC Power, low power mode: 0, display: off, locked: yes, runner keeps the Mac awake: yes
+2026-12-24 23:51:53 power: AC Power, low power mode: 0, display: off, locked: yes, runner keeps the Mac awake: yes
+2026-12-24 23:52:05 power: AC Power, low power mode: 0, display: off, locked: yes, runner keeps the Mac awake: yes
+2026-12-24 23:52:17 power: AC Power, low power mode: 0, display: off, locked: yes, runner keeps the Mac awake: yes
+2026-12-24 23:52:29 power: AC Power, low power mode: 0, display: off, locked: yes, runner keeps the Mac awake: yes
+2026-12-24 23:52:41 power: AC Power, low power mode: 0, display: off, locked: yes, runner keeps the Mac awake: yes
+2026-12-24 23:52:53 power: AC Power, low power mode: 0, display: off, locked: yes, runner keeps the Mac awake: yes
+2026-12-24 23:53:05 power: AC Power, low power mode: 0, display: off, locked: yes, runner keeps the Mac awake: yes

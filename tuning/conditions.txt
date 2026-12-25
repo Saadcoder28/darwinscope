@@ -1,0 +1,7 @@
+Tuning session, 2026-12-24 23:53 to 2026-12-25 04:50, New York time. Seeds 5001 to 5008.
+Build: commit 005a6be (main 9f7a11e plus the strict timer).
+The owner's other apps stayed open but unused, and other processes on the Mac were not controlled. This is a limitation.
+Automatic macOS updates were turned off by the owner for the run.
+Mains power, screen locked and display off at every check: see state.txt.
+Memory pressure was at warning level for the first 36 readings (about 6 minutes, during the trace runs) and normal for the other 1741: see memory.jsonl.
+Per-run windows, sample rates, cost and load: runs-summary.json. Sample-level files are not included here.

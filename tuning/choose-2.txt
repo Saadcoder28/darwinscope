@@ -1,0 +1,12 @@
+S1 target-stacks at 50/s: baseline 0.097%, 124 samples were +4.6% off, target 124
+S1 target-counters at 50/s: baseline 0.097%, 88 samples were +0.1% off, target 88
+S2 target-stacks at 50/s: baseline 0.100%, 129 samples were +4.1% off, target 129
+S2 target-counters at 50/s: baseline 0.100%, 121 samples were +2.3% off, target 121
+S3 target-stacks at 50/s: baseline 0.096%, 586 samples were +13.1% off, 431 samples were -11.4% off, target 611, to be checked
+S3 target-counters at 50/s: baseline 0.096%, 522 samples were +7.8% off, 431 samples were -6.0% off, target 491, to be checked
+S4 target-stacks at 50/s: baseline 0.110%, 130 samples were +13.4% off, 104 samples were +1.3% off, target 104
+S4 target-counters at 50/s: baseline 0.110%, 105 samples were +12.1% off, 75 samples were -1.4% off, target 75
+S1 target-counters at 25/s: baseline 0.059%, 40 samples were +1.5% off, target 40
+S1 target-counters at 100/s: baseline 0.168%, 186 samples were +1.7% off, target 186
+S4 target-counters at 25/s: baseline 0.066%, 52 samples were +18.6% off, 13 samples were -4.0% off, target 13
+S4 target-counters at 100/s: baseline 0.197%, 245 samples were +15.8% off, 162 samples were -3.6% off, target 162
