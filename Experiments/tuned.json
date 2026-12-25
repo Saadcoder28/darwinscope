@@ -1,0 +1,38 @@
+{
+  "S1" : {
+    "100" : {
+      "target-counters" : 186
+    },
+    "25" : {
+      "target-counters" : 40
+    },
+    "50" : {
+      "target-counters" : 88,
+      "target-stacks" : 124
+    }
+  },
+  "S2" : {
+    "50" : {
+      "target-counters" : 121,
+      "target-stacks" : 129
+    }
+  },
+  "S3" : {
+    "50" : {
+      "target-counters" : 522,
+      "target-stacks" : 586
+    }
+  },
+  "S4" : {
+    "100" : {
+      "target-counters" : 245
+    },
+    "25" : {
+      "target-counters" : 52
+    },
+    "50" : {
+      "target-counters" : 105,
+      "target-stacks" : 130
+    }
+  }
+}
