@@ -211,7 +211,7 @@ What this means for the study:
 - **Budgets keep their definition but cost more CPU time**, because the baseline now takes nearly all the samples it asks for. Each sample also costs about 10% more.
 - **Tuning, pilot and evaluation must all use the strict timer.** Values tuned with one kind of wait do not hold for the other.
 - **Some results in section 7 describe the old waits:** about 790 samples per second at most, and the number of false triggers. The expected outcome in section 6 was simulated with that maximum rate, and has not been simulated again.
-- **Sampling still does not disturb the trigger.** On S3, instructions per cycle differed by at most 0.14% between 10 and 1000 samples per second.
+- **Sampling still does not disturb the trigger.** On S3, instructions per cycle differed by at most 0.14% between 10 and 1000 samples per second. There were no false triggers in 72 s at either rate, where the old check had 9 in 114 s at 1000. That check used longer blocks on a busier Mac, so the strict timer may not be the only reason.
 - The other measuring programs, C1 and H3, still wait the old way. They need the same change before they run.
 
 ### Other apps stayed open during tuning
