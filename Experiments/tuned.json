@@ -19,20 +19,20 @@
   },
   "S3" : {
     "50" : {
-      "target-counters" : 522,
-      "target-stacks" : 586
+      "target-counters" : 431,
+      "target-stacks" : 431
     }
   },
   "S4" : {
     "100" : {
-      "target-counters" : 245
+      "target-counters" : 162
     },
     "25" : {
-      "target-counters" : 52
+      "target-counters" : 13
     },
     "50" : {
-      "target-counters" : 105,
-      "target-stacks" : 130
+      "target-counters" : 75,
+      "target-stacks" : 104
     }
   }
 }
