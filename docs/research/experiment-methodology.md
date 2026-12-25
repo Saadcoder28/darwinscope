@@ -216,4 +216,16 @@ What this means for the study:
 
 ### Other apps stayed open during tuning
 
-Section 7 asks for other apps to be closed. In the tuning session that began on 2026-12-24 they were left open but unused, and memory pressure was at warning level at the start. The check for a quiet Mac before each run still applied. Tuning looks only at CPU cost, never at error. The report must repeat this.
+Section 7 asks for other apps to be closed. In the tuning session that began on 2026-12-24 they were left open but unused. Memory pressure was at warning level for the first 6 minutes, during the first trace runs, and normal for the remaining 4.8 hours. The check for a quiet Mac before each run still applied, and no run was disturbed. Tuning looks only at CPU cost, never at error. The report must repeat this.
+
+### Two tuned values missed the 5% limit
+
+This is not a change, but the outcome that section 7 provides for. It is written down here before the pilot, so that nobody can choose its meaning after seeing results.
+
+Ten of the twelve tuned sample counts came within 5% of the baseline's CPU cost. The two for S3 did not within three rounds, so the closest value stays: 431 samples for both adaptive policies. The method then cost 6.0% less than the baseline, and the ablation 11.4% less. S3's cost varies a lot between runs: on the same three seeds, 491 samples cost more than 522.
+
+- **The "no serious harm" criterion for S3 stays as written:** error at most 10% higher, without a correction for cost. Section 8 asks only to report the mismatch there.
+- A lower cost means fewer samples, which should raise the method's error. So the mismatch makes this criterion harder to meet, not easier. As a rough guide, 6% fewer samples raise the error by about 3%.
+- If the criterion is missed, the report says so. It may mention the mismatch, but not use it to turn a miss into a pass.
+- On S3 the ablation is cheaper than the method by about 6%, so a comparison between those two there is not at equal cost.
+- H1 depends on S1 and S4 only, and is not affected.
