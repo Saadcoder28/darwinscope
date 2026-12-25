@@ -1,0 +1,9 @@
+Fri Dec 25 12:08:03 EST 2026
+ProductName:		macOS
+ProductVersion:		27.2.1
+BuildVersion:		26B7131
+12:08  up 26 days, 20:14, 9 users, load averages: 1.89 1.47 1.23
+Apple Swift version 6.4.4 (swiftlang-6.4.4.3.6 clang-2100.5.3.3)
+Target: arm64-apple-macosx27.2.0
+vm.swapusage: total = 5120.00M  used = 4400.38M  free = 719.62M  (encrypted)
+kern.memorystatus_vm_pressure_level: 2

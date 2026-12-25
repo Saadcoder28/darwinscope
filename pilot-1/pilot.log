@@ -1,0 +1,18 @@
+2026-12-25 12:08:03 power: AC Power, low power mode: 0, display: off, locked: yes, runner keeps the Mac awake: no
+pilot: 12 runs
+pilot-01-01-S4-fixed-segments-50: profiler 0.110%
+pilot-01-02-S4-target-counters-50: profiler 0.095%
+pilot-01-03-S1-target-counters-50: profiler 0.088%
+pilot-01-04-S1-fixed-segments-50: profiler 0.097%
+pilot-02-01-S4-fixed-segments-50: profiler 0.111%
+pilot-02-02-S1-target-counters-50: profiler 0.098%
+pilot-02-03-S1-fixed-segments-50: profiler 0.100%
+pilot-02-04-S4-target-counters-50: profiler 0.095%
+pilot-03-01-S1-fixed-segments-50: profiler 0.096%
+pilot-03-02-S1-target-counters-50: profiler 0.086%
+pilot-03-03-S4-target-counters-50: profiler 0.106%
+pilot-03-04-S4-fixed-segments-50: profiler 0.113%
+pilot: finished
+2026-12-25 12:40:57 power: AC Power, low power mode: 0, display: off, locked: yes, runner keeps the Mac awake: no
+Fri Dec 25 12:40:57 EST 2026
+FINISHED
