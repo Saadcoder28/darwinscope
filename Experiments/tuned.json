@@ -19,8 +19,8 @@
   },
   "S3" : {
     "50" : {
-      "target-counters" : 491,
-      "target-stacks" : 611
+      "target-counters" : 431,
+      "target-stacks" : 431
     }
   },
   "S4" : {
