@@ -37,9 +37,10 @@ public enum CounterExperiment {
         }
 
         let writer = try LineWriter<Round>(directory.appending(path: "\(id).reads.jsonl"))
+        let timer = PreciseTimer()
         let start = clock_gettime_nsec_np(CLOCK_UPTIME_RAW), step = UInt64(interval * 1e9)
         for round in 0...Int((seconds / interval).rounded()) {
-            Clock.wait(until: start + UInt64(round) * step)
+            timer.wait(until: start + UInt64(round) * step)
             var readings = Round()
             for child in children {
                 guard let reading = CounterReader.read(pid: child.processIdentifier) else { throw CounterExperimentError.processEnded }
@@ -73,9 +74,10 @@ public enum CounterExperiment {
         let perListing = max(Int((1 / interval).rounded()), 1)
         var pids: [Int32] = [], read = 0, reading: UInt64 = 0, listing: UInt64 = 0
         func cpu() -> UInt64 { clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) }
+        let timer = PreciseTimer()
         let start = clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
         for round in 0..<rounds {
-            Clock.wait(until: start + UInt64(round) * step)
+            timer.wait(until: start + UInt64(round) * step)
             let before = cpu()
             if round % perListing == 0 { pids = try CounterReader.readableProcesses() }
             let listed = cpu()
@@ -83,7 +85,7 @@ public enum CounterExperiment {
             listing += listed - before
             reading += cpu() - listed
         }
-        Clock.wait(until: start + UInt64(rounds) * step)
+        timer.wait(until: start + UInt64(rounds) * step)
         return Cost(
             rounds: rounds, intervalSeconds: interval, wallNanoseconds: clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - start,
             processes: Double(read) / Double(rounds), readingNanoseconds: reading, listingNanoseconds: listing
