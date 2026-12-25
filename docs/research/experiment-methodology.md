@@ -229,3 +229,20 @@ Ten of the twelve tuned sample counts came within 5% of the baseline's CPU cost.
 - If the criterion is missed, the report says so. It may mention the mismatch, but not use it to turn a miss into a pass.
 - On S3 the ablation is cheaper than the method by about 6%, so a comparison between those two there is not at equal cost.
 - H1 depends on S1 and S4 only, and is not affected.
+
+### Outcome of the pilot
+
+This is not a change either. It is written down after the pilot and before the first evaluation run.
+
+The pilot ran on 2026-12-25: 12 runs of S1 and S4 on seeds 6001 to 6003. All runs finished, all replays matched, and none was disturbed. The fixed-rate runs took 49 to 50 samples per second. The analysis script read all of the data. Error was not used for any decision.
+
+**The method cost less than the baseline:** the median was 9% lower on S1 and 14% lower on S4. The cause is most likely the number of phases, not a fault:
+
+- After each change that it notices, the method samples fast for a short time. The more changes a run has, the more it costs. The baseline's cost does not depend on that.
+- By the design of the workloads, a run has 34 phases on average (simulated from the length distribution, without using any evaluation seed). On S4, the three seeds of the live checks in tuning had 43 on average, and the pilot's had 31.
+- Over the six runs of each workload, cost followed the number of phases closely (correlation 0.99 on S1 and 0.94 on S4).
+
+From this, the method should cost about 2% less than the baseline on S1 in the evaluation, and about 9% less on S4. These are rough estimates from six runs each.
+
+- **The tuned values stay.** The pilot may not change them.
+- **The rule for a mismatch in section 8 will probably apply to S4.** The method is then compared with the baseline's error at the same cost, interpolated between the baseline's three budgets. Two of those budgets are measured in the second pass, so H1 may have no verdict after the first pass.
