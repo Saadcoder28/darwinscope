@@ -75,6 +75,7 @@ public final class StackProfiler {
     public func run(for duration: Duration, onWindow: (ProfileWindow) -> Void = { _ in }) throws(StackSamplingError) {
         var start = Clock.uptimeNanoseconds()
         let end = start + UInt64(max(duration, .zero) / .nanoseconds(1))
+        let timer = PreciseTimer()
         var counters = try target.counters()
         var cpu = Clock.threadCPUNanoseconds()
         while start < end {
@@ -83,7 +84,7 @@ public final class StackProfiler {
             var samples: [ProfileWindow.Sample] = []
             var next = start + Self.gap(rate)
             while next < windowEnd {
-                Clock.wait(until: next)
+                timer.wait(until: next)
                 for sample in try target.capture() {
                     samples.append(.init(uptimeNanoseconds: sample.uptimeNanoseconds, function: number(for: sample)))
                 }
@@ -93,7 +94,7 @@ public final class StackProfiler {
                 let now = Clock.uptimeNanoseconds()
                 if next < now { next = now + Self.gap(rate) }
             }
-            Clock.wait(until: windowEnd)
+            timer.wait(until: windowEnd)
 
             let current = try target.counters()
             let instructions = current.instructions &- counters.instructions, cycles = current.cycles &- counters.cycles
