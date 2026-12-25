@@ -62,6 +62,9 @@ struct MachTimebase: Sendable {
         guard product.high < divisor else { return .max }
         return divisor.dividingFullWidth(product).quotient
     }
+
+    /// For waits, not for counters: overflows after centuries.
+    func ticks(nanoseconds: UInt64) -> UInt64 { nanoseconds * UInt64(denominator) / UInt64(numerator) }
 }
 
 public enum Clock {
@@ -69,12 +72,12 @@ public enum Clock {
     static func uptimeNanoseconds() -> UInt64 { clock_gettime_nsec_np(CLOCK_UPTIME_RAW) }
     static func threadCPUNanoseconds() -> UInt64 { clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) }
 
-    /// Blocks the thread until the given uptime. Returns at once if that has passed.
+    /// Blocks the thread until the given uptime. Returns at once if that has passed. macOS may end
+    /// the wait up to 10 ms late to save power; see `PreciseTimer`.
     public static func wait(until uptimeNanoseconds: UInt64) {
         let remaining = uptimeNanoseconds.subtractingReportingOverflow(self.uptimeNanoseconds())
         guard !remaining.overflow else { return }
-        let timebase = MachTimebase.system
-        mach_wait_until(mach_absolute_time() + remaining.partialValue * UInt64(timebase.denominator) / UInt64(timebase.numerator))
+        mach_wait_until(mach_absolute_time() + MachTimebase.system.ticks(nanoseconds: remaining.partialValue))
     }
 }
 
