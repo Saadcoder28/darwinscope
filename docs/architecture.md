@@ -1,155 +1,187 @@
 # DarwinScope architecture
 
-Status: proposal, 2026-12-22. Workstream: research. The engine workstream owns the engine code. Where the two differ, the code wins and this document gets updated. Apart from `DarwinScopeTelemetry`, the module names below are proposals.
+Status: describes the code on `main` as of 2026-12-26. Where the two differ, the code wins and this document gets updated. [Section 10](#10-changes-from-the-first-design) lists what changed from the design of 2026-12-22.
 
-## 1. Shape
+DarwinScope has two separate paths. **Monitoring** takes a snapshot of the whole system at a fixed interval, for the app and `dscope`. **Stack profiling** samples the call stacks of one test program, at a rate that a policy adjusts. They share the engine's system calls and clocks, but run independently.
+
+## 1. Monitoring
 
 ```mermaid
 flowchart LR
-  K[macOS kernel] --> C[CDarwinShim]
-  C --> S[Collectors]
-  S --> E[SamplingEngine]
-  P[SamplingPolicy] <--> E
-  O[OverheadMeter] --> P
-  E --> R[Ring buffers]
-  R --> A[Aggregator]
-  A --> D[(SQLite)]
-  R --> T[TelemetrySource]
+  K[macOS kernel] --> C[CPU, memory and process collectors]
+  C --> S[Sampler]
+  S --> L[LiveTelemetrySource]
+  L -- bounded stream --> D[dscope]
+  L -- bounded stream --> M[MonitorModel]
+  F[MockTelemetrySource] -. sample data .-> M
+  M --> U[SwiftUI views]
+  M --> H[TelemetryHistory in memory]
+  M --> B[BottleneckDetector]
+  M -- bounded queue --> T[TelemetryStore]
+  D --> B
   D --> T
-  T --> U[SwiftUI app]
-  T --> G[Diagnostics and reports]
+  T --> Q[(SQLite)]
 ```
 
-One unsandboxed process at first. A separate helper is only justified if a privileged feature is ever approved.
+One snapshot takes these steps:
 
-## 2. Modules
+1. `LiveTelemetrySource` wakes at the next multiple of the interval, 1 s by default.
+2. `Sampler` calls each collector. CPU load is read at most every 250 ms, because the kernel counts it in 10 ms ticks. Memory is read about once a second, because the kernel answers from a cache when asked more often. In between, the last value repeats.
+3. `ProcessCollector` lists all processes with `sysctl` and reads each one's counters with `proc_pid_rusage`. It turns counters into rates using the measured time between two readings.
+4. The snapshot carries its sequence number, the measured interval, what it cost to collect, and any part that failed.
+5. Each consumer reads it from its own stream.
 
-Owner B is the engine workstream, C is the app workstream.
+## 2. Stack profiling
 
-| Module | Responsibility | Depends on | Owner |
-| --- | --- | --- | --- |
-| `CDarwinShim` | Thin C wrappers for libproc, Mach and sysctl. No policy | System headers | B |
-| `DarwinScopeTelemetry` | `Sendable` value types and the `TelemetrySource` protocol. Exists in PR 1 | Nothing | B |
-| `Collectors` | One type per source. Converts raw data to model types | Shim, telemetry types | B |
-| `SamplingEngine` | Schedule, collect, timestamp, publish | Collectors, telemetry types | B |
-| `SamplingPolicies` | Fixed rate, and confidence-targeted with counter trigger. Pure functions | Telemetry types | B |
-| `TelemetryStore` | Ring buffers, rollups, SQLite | Telemetry types | B |
-| `Diagnostics` | Bottleneck rules over stored data | Telemetry types | B |
-| `App` | UI and mock source | `DarwinScopeTelemetry` only | C |
+```mermaid
+flowchart LR
+  W[Test program] -- hands over its task port --> T[StackTarget]
+  T -- stacks and counters --> P[StackProfiler]
+  P -- one finished window --> A[SamplingPolicy]
+  A -- rate for the next window --> G[BudgetGuard]
+  G -- allowed rate --> P
+  Y[Symbolizer] -- function names --> P
+  P -- recorded windows --> R[ExperimentRunner]
+  R -- same policy code --> O[Replay]
+```
 
-The app must not import collectors or the shim. That rule lets the app work on mock data now.
+1. `StackTarget` launches a test program from this repository. The program sends its own task port to the profiler, which checks that the port belongs to the process that it launched.
+2. `StackProfiler` works in windows of 50 ms. Within a window it samples at random moments, so that it cannot fall in step with a periodic program.
+3. For each sample, `ds_capture_stack` suspends one thread, reads its registers, follows the frame pointers and resumes it. This part is in C and allocates nothing while the thread is stopped.
+4. `Symbolizer` finds the function of this program that was running, or that called into a system library.
+5. At the end of the window, `SamplingPolicy` sees the functions and the target's instructions per cycle. It decides whether the program's behavior changed, and sets the next rate.
+6. `BudgetGuard` lowers that rate if sampling used more than its share of a core over the last 10 s. The default limit is 5%.
 
-## 3. Shared interface
+**How the adaptive policy decides.** It samples at up to 1000 per second until it has enough samples for its target precision, then at a set minimum rate. In the evaluation, the minimum was half of the budget's rate. It starts a new profile when instructions per cycle move by more than 20%, or when a statistical test finds that recent stacks differ from the earlier ones. The [algorithm document](research/related-work-and-algorithm.md) gives the reasons, and the [evaluation report](research/evaluation-report.md) the measured effect.
 
-The engine workstream defines the interface in `Sources/DarwinScopeTelemetry` ([PR 1](https://github.com/Saadcoder28/darwinscope/pull/1)). It already covers the main requirements:
+Stack profiling is a library that the experiment runner uses. `dscope` and the app do not offer it yet.
 
-- `ProcessIdentity` pairs pid with start time.
+## 3. Modules
+
+| Module | Responsibility | Depends on |
+| --- | --- | --- |
+| `DarwinScopeTelemetry` | Snapshot and finding types, and the `TelemetrySource` protocol. Makes no system calls | Nothing |
+| `CDarwinShim` | C code for launching a test program, passing its task port and reading a stack | System headers |
+| `SamplingPolicies` | Fixed and adaptive policies, random gaps, `BudgetGuard`. Pure functions | Nothing |
+| `DarwinScopeEngine` | Everything that talks to the kernel: collectors, scheduling, thread inspection, stack profiling, symbols | Telemetry, shim, policies |
+| `DarwinScopeStore` | Aggregated history in SQLite | Telemetry |
+| `DarwinScopeDiagnostics` | `BottleneckDetector` and its rules | Telemetry |
+| `ExperimentSupport` | Plan, conditions, recording and replay of experiments | Engine, policies |
+| `dscope` | Command-line tool | Engine, store, diagnostics |
+| `DarwinScopeAppCore` | The app's state, history, queries and reports. No SwiftUI | Telemetry, store |
+| `DarwinScopeUI` | SwiftUI views | AppCore |
+| `DarwinScope` | The app itself. Connects the views to the engine | UI, engine, diagnostics |
+
+**Only the `DarwinScope` target links the engine.** The rest of the app cannot read the system, so it can be built and tested with invented data. The app is a package of its own, so the engine builds without SwiftUI.
+
+Test programs, benchmarks and the experiment runner are listed in the [README](../README.md#architecture).
+
+## 4. The shared interface
+
+`TelemetrySource` has three members: `host`, `snapshots(configuration:)` and `inspect(_:)`. The live engine and the mock source both implement it.
+
+- `ProcessIdentity` pairs the PID with the start time, because PIDs are reused.
 - `ProcessMetricsResult` separates available, restricted, exited and failed, so a refusal never looks like zero.
-- `TelemetrySource.snapshots` is bounded, and `sequence` gaps expose drops.
-- Each snapshot carries its own collection cost.
-- Core clusters are a list, which the three-level M6 needs.
+- A rate is `nil` until there are two readings, and when a counter went backwards.
+- `sequence` increases by one per snapshot, so a consumer can see that it missed some.
+- `SamplingConfiguration` accepts intervals from 10 ms to 60 s and corrects values outside that range.
 
-**Two changes to consider before M5.** The first is needed only if counters are ever sampled adaptively, which is not the current recommendation:
+## 5. Concurrency
 
-1. **Per-process sample times.** A snapshot has one `intervalNanoseconds` for all processes. Under adaptive sampling, processes in one snapshot were read at different times over different intervals. `ProcessMetrics` will need its own measurement time and interval.
-2. **Raw counters for replay.** Rates are computed before publishing. Trace recording needs the cumulative energy counter and the read's time uncertainty too. An engine-internal type is enough, so the app need not see it.
+| Part | Runs on | Why it is safe |
+| --- | --- | --- |
+| Snapshot collection | One detached task per stream, at utility priority | The `Sampler` belongs to that task alone |
+| App state (`MonitorModel`) | Main actor | Views and state share one isolation domain |
+| History on disk (`TelemetryStore`) | Its own actor | Only the actor uses the database connection |
+| Stack profiling (`StackProfiler`) | The caller's thread, which it blocks | Not `Sendable`, so the compiler keeps it with one owner |
 
-**Policy interface, internal to the engine:**
+- **Late ticks are skipped, not caught up.** Deadlines are multiples of the interval, so delays do not add up either.
+- **A slow consumer loses the oldest snapshots.** The stream holds 8 by default. The queue to the store holds 60.
+- **Stopping** means ending the iteration or cancelling the task. The app also waits for the last readings to be written before it quits.
+- **Stack samples need exact timing.** macOS delayed ordinary waits by up to 10 ms while the display was off. `PreciseTimer` asks the kernel for an exact timer instead, without raising the thread's priority.
 
-```swift
-protocol SamplingPolicy: Sendable {
-    /// Pure: takes time and cost as input and reads no clock.
-    mutating func plan(_ input: PolicyInput) -> SamplingPlan
-}
-```
+Collection makes blocking system calls on Swift's shared thread pool. Stack profiling must not do this, because it blocks for its whole run.
 
-The same policy code then runs live and in offline replay.
+## 6. Bounded memory and storage
 
-## 4. Concurrency
-
-- **Collection runs on one dedicated serial queue**, not the cooperative thread pool. The calls are blocking system calls, and timing matters. One reader also avoids self-contention.
-- **One timer** drives a shared tick. Due processes are read as a batch, which limits wakeups.
-- `SamplingEngine` holds configuration and subscriptions. It receives finished batches, not individual samples.
-- **UI stream:** a bounded `AsyncStream` that drops the oldest unread snapshots. A slow UI never slows collection. Publish at 4 Hz at most.
-- **Storage stream:** a bounded queue. On overflow, drop the oldest batch and count the drop. Show that count.
-- **Stop:** cancel the timer, finish the current batch, flush storage, then finish the streams.
-
-If a tick is late, skip missed ticks. Never run catch-up bursts.
-
-## 5. Bounded memory and storage
-
-| Tier | Resolution | Kept | Where |
+| Data | Resolution | Kept | Where |
 | --- | --- | --- | --- |
-| Live | As sampled | 5 minutes | Ring buffer per process |
-| Recent | 1 s | 1 hour | SQLite |
-| Medium | 10 s | 24 hours | SQLite |
-| Long | 1 min | 30 days | SQLite |
+| System values for charts | Every snapshot | 3,600 points | Memory, app |
+| Each running process | Every snapshot | 300 points | Memory, app |
+| Recent history | 1 s | 1 hour | SQLite |
+| Medium history | 10 s | 24 hours | SQLite |
+| Long history | 1 min | 30 days | SQLite |
 
-These are starting values. Rings also have a global byte limit. Under pressure, evict exited processes first, then the least recently active.
+- **Each summary holds a time-weighted mean, minimum, maximum and the time covered.** Intervals vary, so a plain average would favor whichever stretch was sampled most.
+- **Every resolution is built from the snapshots themselves**, not from the next finer one.
+- **Missing time stays missing.** Charts break the line, and stored summaries show that less time was covered.
+- **The store records the 10 largest processes by CPU and by memory** per period. The app sets this to zero and saves no processes.
+- **Writes are grouped**, one transaction every 10 s. A crash can lose that much, plus the periods still being filled.
+- **If the disk cannot be written,** finished periods wait in memory, up to 200. After that the oldest are dropped and counted.
+- The database uses the system's SQLite with a write-ahead log. Its schema has a version, and a newer or foreign file is refused.
 
-- Rollups keep time-weighted mean, minimum, maximum and covered duration. Intervals vary, so a plain average of samples would be **wrong**.
-- Use the system `sqlite3` library directly, in WAL mode, with one writer and one transaction per batch. Version the schema from the first release.
-- Gaps from sleep or drops are stored as gaps, not interpolated.
+## 7. What measuring costs
 
-## 6. Overhead accounting
+- **Every snapshot reports its own cost**, as wall time and CPU time of the collecting thread. The app charts it as a share of one core.
+- **Every profiling window reports the CPU time of the profiling thread.** `BudgetGuard` uses it.
+- **Drawing the app is not included** in the figure that the app shows. Neither is the effect on the profiled program, which the experiments measured.
 
-`OverheadMeter` records three things separately:
+There is no controlled measurement yet of what the whole app or `dscope` costs over a longer time. Only stack profiling has one, in the [evaluation report](research/evaluation-report.md).
 
-1. CPU time of the collection thread, by collector.
-2. Total process CPU, footprint and wakeups, read from our own rusage.
-3. Late ticks, drops and failed reads.
-
-The policy receives (1). The UI shows (2), including the cost of drawing. The effect on *target* processes is not visible here, and is measured in the experiments.
-
-**Budget guard:** if collection exceeds its budget over a 10 s window, scale all rates down whatever policy is active. This limit sits outside the policy, so a policy bug cannot run away.
-
-## 7. Failure handling
+## 8. Failure handling
 
 | Event | Behavior |
 | --- | --- |
-| `EPERM` | Mark restricted. Retry only if identity changes |
-| `ESRCH` | Mark exited, close the series |
-| Counter goes backwards | Drop the interval, count it, do not clamp to zero |
-| Task port not received, or its pid does not match | Refuse stack sampling for that target and report why. Keep process counters running |
-| Clamped `int32_t` counter | Mark unavailable |
-| Sleep detected | Start a new segment |
-| SQLite error or full disk | Keep live view running, stop history, tell the user |
+| Access refused (`EPERM`) | The process is listed as restricted. It is tried again with every snapshot |
+| Process ends while being read (`ESRCH`) | Listed as exited, then gone from the next snapshot |
+| One collector fails | The snapshot is still delivered, with an issue that names the failed part |
+| Counter goes backwards | The rate is unknown for that interval, not zero |
+| PID reused during thread inspection | Checked before and after. The result is refused |
+| Undocumented core types disagree with the documented counts | Core types are reported as unknown |
+| Mac sleeps | Collection stops. Charts start a new segment |
+| SQLite error or full disk | Live view continues, the app shows the problem, and writing is retried |
+| Test program does not hand over its port, or the port belongs to another process | Stack sampling is refused and the program is stopped |
+| Profiled program ends | Sampling stops with `targetExited` |
 
-## 8. Privacy and security
+## 9. Privacy and security
 
-- **Stack sampling accepts only targets that the profiler launched itself**, from a list of this repository's test programs. The test program sends its own task port to the profiler, and the collector never calls `task_for_pid`. The check sits in the collector, where the port arrives, so no caller can skip it: `pid_for_task` must return the pid the collector spawned. The collector does not reap the child before the check, so that pid cannot have been reused.
-- Process counters contain no memory contents. Experiments still record test processes only.
-- Process names, paths and activity are personal data. Keep everything on the Mac, with no network code.
-- Do not collect command-line arguments by default. They can contain secrets.
-- Create the database with owner-only permissions, and offer "delete history".
-- Exported reports replace the home directory path with `~`. Show a preview before saving.
-- No root, no SIP changes, no private entitlements.
+- **Stack sampling accepts only test programs from this repository that the profiler launched itself.** The check sits where the task port arrives, so no caller can skip it. `pid_for_task` must return the launched process, and that process is not collected before the check, so its PID cannot have been reused. The engine never calls `task_for_pid`.
+- **The app reads no threads on live data.** `InspectionPolicy` decides before the engine is asked, and allows nothing by default. `dscope --pid` reads the one process that it is given.
+- **Process names and paths are personal data.** The app does not save them. `dscope --save` does, in a file that the user names. Reports leave names out unless the user includes them.
+- History files can be read only by their owner. "Delete history" also empties the write-ahead log.
+- Command-line arguments of processes are never read, because they can contain secrets.
+- There is no network code, no root access, no private entitlement and no change to System Integrity Protection.
+- The app is not sandboxed.
 
-## 9. Decisions
+## 10. Changes from the first design
+
+| First design | Now | Effect |
+| --- | --- | --- |
+| Collection on a dedicated serial queue | One detached task per stream | Less code. Timing depends on Swift's shared thread pool, so stack profiling runs on its caller's thread instead |
+| Policies might also set the rate for process counters | Policies are used for stacks only | The [experiment](research/evaluation-report.md) confirmed this: an adaptive way of reading counters was 6% to 8% less accurate than a fixed interval |
+| `OverheadMeter`, with the cost of each collector | Cost per snapshot and per profiling window | The cost of a single collector is not visible |
+| A budget limit for all collection | A limit for stack profiling only | At very short intervals, nothing limits what snapshots cost |
+| Ring buffers and a byte limit in the store | Ring buffers in the app, limited by count | Memory grows with the number of running processes, but not with time |
+| Preview before saving a report | No preview. Names are left out by default | A user who includes names does not see them before saving |
+
+## 11. Decisions
 
 | # | Decision | Alternative | Why |
 | --- | --- | --- | --- |
-| 1 | `proc_pid_rusage` V6 as main source | Task ports | No special permission for own processes |
-| 2 | Dedicated collection queue | Swift tasks per process | Predictable timing, fewer wakeups |
-| 3 | Store counters, derive rates | Store percentages | Recoverable, exact over any range |
-| 4 | Policies are pure | Policy inside the engine | Offline replay for fair comparison |
-| 5 | `ProcessMetricsResult` enum | Optional or zero | Restricted data must stay visible as such |
-| 6 | Direct SQLite | A wrapper package | No dependency, small API surface |
-| 7 | IOReport left out | Include power detail | Private and reported broken on macOS 27 |
-| 8 | Stack targets limited to our own test programs | Any process the system allows | Owner's rule, and keeps personal data out of reach |
-| 9 | Test programs hand over their own task port | `task_for_pid` with the debugger entitlement | No administrator prompt or special entitlement. Works only for programs that cooperate, which fits decision 8. See [feasibility](api-feasibility.md), section 5 |
+| 1 | `proc_pid_rusage` as main source | Task ports | No special permission for the user's own processes |
+| 2 | Fixed interval for snapshots, adaptive rate for stacks | Adaptive rate for both | Measured: it helps stacks and harms counters |
+| 3 | Policies are pure functions | Policy inside the engine | The same code runs live, in tests and in replay, so replays can be checked against live runs |
+| 4 | An enum for process metrics | Optional or zero | Refused data must stay visible as such |
+| 5 | System SQLite, used directly | A wrapper package | No dependency, and little of the API is needed |
+| 6 | Test programs hand over their own task port | `task_for_pid` with the debugger entitlement | No administrator prompt or special entitlement. It works only for programs that cooperate |
+| 7 | Stack targets limited to our own test programs | Any process that the system allows | Keeps personal data out of reach |
+| 8 | Frame pointers and the link register | Unwind tables | Fast and simple while a thread is stopped. Needs code built with frame pointers |
+| 9 | Detailed power data (IOReport) left out | Include it | It is private. See [feasibility](api-feasibility.md) |
+| 10 | App in its own package | One package | The engine builds and tests without SwiftUI |
 
-## 10. Integration milestones
+## 12. Known gaps
 
-| Step | Deliverable | Unblocks |
-| --- | --- | --- |
-| I1 | `DarwinScopeTelemetry` merged, with mock source in App | C |
-| I2 | Checks V1 to V6 recorded | Sampling limits |
-| I3 | Fixed-rate engine behind `TelemetrySource` | C moves to live data |
-| I4 | Trace recording and replay | Experiments |
-| I5 | Fixed cost per wakeup and per-process processing cost measured | M5 scope, see the [algorithm document](research/related-work-and-algorithm.md), section 7 |
-| I6 | Stack sampling of our own test programs, then the adaptive policy | M5, M6 |
-
-## 11. Open questions
-
-- Minimum interval. `SamplingConfiguration` allows 10 ms, but counters on the development Mac lagged by up to 10.7 ms. I suggest 50 ms.
+- Stack profiling is not available in `dscope` or the app.
+- There are no network figures, and disk activity is given per process only.
+- Processes that start and exit between two snapshots are not seen.
+- At intervals near 10 ms, CPU rates carry visible error, because the counters can lag by about that much.
