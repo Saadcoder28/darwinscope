@@ -1,5 +1,6 @@
 import Darwin
 import DarwinScopeTelemetry
+import ExperimentSupport
 import Foundation
 import SamplingPolicies
 import Testing
@@ -50,6 +51,19 @@ import Testing
         let report = ProfileSummary(.targetCounters).report(program: "p", method: .adaptive, ending: .programEnded) { _ in nil }
         #expect(report.functions.isEmpty)
         #expect(report.profilerShare == 0)
+    }
+
+    /// What people use has to be what was evaluated. Only the sample target differs, because the
+    /// experiments tuned it for each workload.
+    @Test func adaptiveSamplingUsesTheEvaluatedSettings() throws {
+        let evaluated = try #require(Stage.first.runs.map(\.condition).first { $0.policy == .targetCounters && $0.budget == 50 })
+        var expected = try #require(evaluated.configuration([evaluated.workload.rawValue: ["50": ["target-counters": 1]]]))
+        let used = LiveProfileSource.policy(for: .adaptive)
+        expected.targetSamples = used.targetSamples
+        // Adaptive policies ignore it.
+        expected.fixedRate = used.fixedRate
+        #expect(used == expected)
+        #expect(used.minimumRate == 25)
     }
 
     @Test func namesAreReadableWhereTheSystemCanTranslateThem() {

@@ -36,10 +36,7 @@ public struct LiveProfileSource: ProfileSource {
         _ request: ProfileRequest, stop: StopFlag, onOutput: @escaping @Sendable (Data) -> Void,
         report: (ProfileReport) -> Void
     ) throws(ProfilingError) {
-        let policy = switch request.method {
-        case .adaptive: PolicyConfiguration(kind: .targetCounters)
-        case .fixed(let rate): PolicyConfiguration(kind: .fixedSegments, fixedRate: rate)
-        }
+        let policy = policy(for: request.method)
         var summary = ProfileSummary(policy.kind), names: [Int: String] = [:], profiler: StackProfiler?
         func send(_ ending: ProfileReport.Ending?) {
             report(summary.report(program: request.program.lastPathComponent, method: request.method, ending: ending) { number in
@@ -73,6 +70,18 @@ public struct LiveProfileSource: ProfileSource {
             case .symbolsUnavailable: throw .symbolsUnavailable
             case .systemError(let mach): throw .systemError(mach: mach)
             }
+        }
+    }
+
+    static func policy(for method: SamplingMethod) -> PolicyConfiguration {
+        switch method {
+        case .adaptive:
+            var configuration = PolicyConfiguration(kind: .targetCounters)
+            // As evaluated at the middle budget: half of the baseline's 50 samples per second. The
+            // default of 10 is too slow to notice changes that the counters miss.
+            configuration.minimumRate = 25
+            return configuration
+        case .fixed(let rate): return PolicyConfiguration(kind: .fixedSegments, fixedRate: rate)
         }
     }
 
