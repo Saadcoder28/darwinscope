@@ -1,13 +1,14 @@
 # Plan: comparison with Apple's profiling tools
 
-Status: plan, 2026-12-26. Nothing has been recorded. Workstream: research. It fills in section 9 of the [experiment methodology](experiment-methodology.md).
+Status: plan, 2026-12-26, changed the same day after a trial (section 8). No comparison run has been made. Workstream: research. It fills in section 9 of the [experiment methodology](experiment-methodology.md).
 
 ## 1. Question
 
-Over a whole run of S4, how close do Time Profiler, CPU Profiler and DarwinScope each come to the CPU time that the program logged for its own functions?
+Over a whole run of S4, how close do Time Profiler and DarwinScope each come to the CPU time that the program logged for its own functions?
 
 - **Apple's tools are a reference, not ground truth.** The program's log is the truth for all of them.
 - **This does not test adaptive sampling.** It compares one total per run, not how fast a profile follows a change. The [evaluation](evaluation-report.md) covers that.
+- **Only Time Profiler takes part.** Apple [recommends CPU Profiler](https://developer.apple.com/videos/play/wwdc2025/308/) as the more accurate of its two tools, but it could not record here (section 8). The result therefore says nothing about Apple's best tool.
 - **There is no pass or fail.** Results are described, and no claim of "better than Instruments" will be made. Apple's tools record much more, for any program, with full symbol names.
 
 ## 2. What needs approval
@@ -68,7 +69,7 @@ xcodebuild -version
 xcrun xctrace list templates                # must list Time Profiler and CPU Profiler
 ```
 
-**Step 2, with the owner at the Mac, after they agreed.** One recording of 30 s with each tool, on seed 9201:
+**Step 2, with the owner at the Mac, after they agreed.** One recording of 30 s with each tool, on seed 9201. This has been done, see section 8:
 
 ```sh
 $bin/ExperimentRunner run native-trial <data> --no-wait
@@ -108,21 +109,20 @@ Add `--no-prompt` only if the owner saw the warnings in the trial and agreed to 
 | Condition | Setting |
 | --- | --- |
 | Time Profiler | As the template comes |
-| CPU Profiler | As the template comes |
 | DarwinScope, fixed rate | 1000 samples per second |
 | DarwinScope, adaptive method | Middle budget, tuned value from the evaluation |
 | No profiler | Reference for slowdown and system load |
 
-Five seeds, 1101 to 1105, which nothing has used before. Each seed runs every condition once, in random order: **25 runs**. All of them use one build and one macOS version, so the numbers are not mixed with the evaluation's.
+Five seeds, 1101 to 1105, which nothing has used before. Each seed runs every condition once, in random order: **20 runs**. All of them use one build and one macOS version, so the numbers are not mixed with the evaluation's.
 
 | Part | Time | Owner |
 | --- | --- | --- |
 | Signing, checks and a trial with our own profiler | A few minutes | Not needed |
 | Trial of Apple's tools, 30 s each, and a check of both traces | About 10 minutes | **At the Mac**, for prompts |
-| 25 runs of about 3 minutes, plus the time `xctrace` needs to save | About 1.5 hours | Away. Same conditions as the evaluation: mains power, screen locked, nobody using the Mac |
+| 20 runs of about 3 minutes, plus the time `xctrace` needs to save | About 1 hour, or up to 1.5 if runs have to be repeated | Away. Same conditions as the evaluation: mains power, screen locked, nobody using the Mac |
 | Export and analysis | Unknown. The trial will show | Not needed |
 
-The times are estimates. The trial also shows how large a trace is. The runner does not export or delete traces. If the ten from Apple's tools would take more than 10 GB, it must learn to do that before step 3.
+The times are estimates. The trial also shows how large a trace is. The runner does not export or delete traces. If the five from Time Profiler would take more than 10 GB, it must learn to do that before step 3.
 
 ## 6. Comparing the profiles
 
@@ -135,14 +135,13 @@ The times are estimates. The trial also shows how large a trace is. The runner d
 | Tool | Estimate |
 | --- | --- |
 | Time Profiler | Sum of its sample weights, in time |
-| CPU Profiler | Sum of its sample weights, in cycles |
 | DarwinScope, fixed rate | Number of samples |
 | DarwinScope, adaptive | Mean of its 50 ms estimates. Counting samples would be wrong, because the rate changes |
 
 **Reported for each tool**, as the median and range over the five seeds:
 
 1. **Error:** sum of absolute differences from the true shares, 0 to 2, as in the evaluation.
-2. **Largest error in one function**, in percentage points, with its name. An early version of DarwinScope undercounted one function because library routines hid their caller. This shows whether Apple's tools have the same difficulty.
+2. **Largest error in one function**, in percentage points, with its name. An early version of DarwinScope undercounted one function because library routines hid their caller. This shows whether Time Profiler has the same difficulty.
 3. **Unattributed share** and **number of samples**.
 4. **Slowdown:** work done by the test program, against the run without a profiler on the same seed.
 5. **Cost:** CPU time of the `xctrace` process, and the rise in system load against the run without a profiler.
@@ -150,11 +149,31 @@ The times are estimates. The trial also shows how large a trace is. The runner d
 **Limits of the comparison**
 
 - **The costs are not alike.** Part of Apple's work happens in the kernel and in system services, so the CPU time of `xctrace` is a lower limit. System load includes everything, but it is noisy. DarwinScope's figure covers its profiling thread.
-- **CPU Profiler counts cycles, not time.** If functions run at different clock speeds, its shares differ from the log without being wrong.
-- **Recording times are aligned only roughly**, to when the notification arrives. Over 120 s, being off by 0.1 s changes little, but phases of a fraction of a second could not be compared.
+- **Time Profiler samples on a regular timer.** Apple says that this can favor work that repeats at the same pace. S4 works in blocks of about 5 ms in random order, so other programs could show more of this effect.
+- **Recording times are aligned by fitting** them to the program's log, because `xctrace` does not say when its clock starts (section 8). The error without this step is reported as well.
 - **Five runs of one program on one Mac** show large differences only.
 
 ## 7. Data
 
 - Traces stay on the Mac, because they can contain names of other processes and details of the Mac.
 - The published data is one row per run: sample weights per function, costs and the program's own log. Before publishing, check that it names no process but ours.
+
+## 8. Change after the trial
+
+| Date | Change | Reason |
+| --- | --- | --- |
+| 2026-12-26, before any comparison run | CPU Profiler is left out. 20 runs remain instead of 25 | It recorded no samples, because macOS refused it the processor's hardware counters |
+| Same day | After each Time Profiler run, the runner exports the recording and counts its rows. With none, the session stops. With fewer than 90% of one row per millisecond recorded, the run does not count and is repeated once | The runner had marked the empty recording as complete, because it looked only at start and end times. The rule never looks at the shares |
+| Same day | The start of Time Profiler's clock is found by trying every millisecond within 2 s of the notification, and keeping the one at which the samples fit the program's log best. The error with the notification as the start is reported beside it | On the trial's data the clock started 585 ms before the notification. The two halves of that recording, taken separately, gave 586 and 581 ms. The plan had assumed about 0.1 s |
+
+The trial made one 30 s recording with each tool, with the owner's agreement:
+
+- **Time Profiler worked** with the signed copy. The export has 30,235 samples of 1 ms each, all from our test program, and names all five of its timed functions. Its shares were first compared with the program's log while the analysis script was written, before any comparison data was seen.
+- **CPU Profiler attached but recorded no samples.** `xctrace` ended with status 2 and this message: `Failed to start the recording: configureHardwareCounters: Failed set kpc configuration: Operation not permitted.` The cause is unknown.
+- **Size:** 13 MB for 30 s, so about 65 MB for a run and well below the 10 GB limit.
+- **No password was asked for.** Both recordings started within 2.3 seconds, although developer mode was off (`DevToolsSecurity -status`).
+- **No way around the refusal was tried.** Giving CPU Profiler access could need administrator rights or a changed security setting, and this project avoids both.
+
+Nothing else changed in the design: the seeds, the other conditions, the measured part and the rest of the comparison are as they were before the trial.
+
+The analysis is done by [`compare_native.py`](analysis/compare_native.py), which was written and tested on invented data and on the trial's recording only.

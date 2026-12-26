@@ -216,8 +216,8 @@ func runStage(_ stage: Stage, _ options: Options) throws {
         child.waitUntilExit()
         guard child.terminationStatus == 0 else { fail("\(run.id) failed. Run the same command again to go on from here.") }
         let record = try files.readRecord()
-        let cost = record.profilerShare.map { String(format: "profiler %.3f%%", 100 * $0) } ?? record.run.condition.tool?.rawValue ?? "not sampled"
-        print("\(run.id): \(cost)\(record.isDisturbed ? ", disturbed" : "")\(record.tool?.coversMeasuredPart == false ? ", recording incomplete" : "")\(record.replayMatches == false ? ", REPLAY DIFFERS" : "")")
+        let cost = record.profilerShare.map { String(format: "profiler %.3f%%", 100 * $0) } ?? record.tool.map { "\($0.samples) of \($0.expectedSamples) samples" } ?? "not sampled"
+        print("\(run.id): \(cost)\(record.isDisturbed ? ", disturbed" : "")\(record.tool != nil && !record.isDisturbed && record.isUnusable ? ", recording incomplete" : "")\(record.replayMatches == false ? ", REPLAY DIFFERS" : "")")
         fflush(stdout)
         return record
     }

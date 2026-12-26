@@ -10,6 +10,17 @@ python3 -m unittest test_analyze.py
 
 The output has two directories. `main` uses the repeat of every disturbed run, and `first-attempts` uses only first attempts. Each holds `results.md`, one CSV file per table and the figure. To try the script on other data, name the stages, for example `--stages trial`.
 
+## Comparison with Time Profiler
+
+`compare_native.py` follows the [plan](../native-tools-plan.md) and needs only NumPy:
+
+```sh
+python3 compare_native.py <data directory>/native --out <output directory>
+python3 -m unittest test_compare_native.py
+```
+
+It writes one row per run and a summary with the median and range. A run that does not count by the runner's rule is marked and left out of the summary. Slowdown compares the work done at one fixed cost per unit, taken from the run without a profiler on the same seed.
+
 ## Choices the methodology leaves open
 
 | Point | Choice |

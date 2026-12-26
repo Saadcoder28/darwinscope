@@ -23,8 +23,8 @@ swift build -c release
 | 9. One hour of S4 (L1) | `run sustained <data> --tuned Experiments/tuned.json` | 1 | 1.0 |
 | 10. Bursty processes (C1) | `bursts <data>` | 3 | 0.1 |
 | 11. Cost of reading all counters (H3) | `counter-cost <data>` | 1 | 0.03 |
-| 12. Trial of Apple's tools, **with the Mac's owner present** | `run native-trial <data>` | 2 | 0.05 |
-| 13. Comparison with Apple's tools | `run native <data> --tuned Experiments/tuned.json` | 25 | 1.3 |
+| 12. Trial of Apple's Time Profiler, **with the Mac's owner present** | `run native-trial <data>` | 1 | 0.02 |
+| 13. Comparison with Time Profiler | `run native <data> --tuned Experiments/tuned.json` | 20 | 1.1 |
 
 - `<data>` must lie outside the git checkout, for example in `../experiment-data`. Inside it, the new files would count as uncommitted changes, and the runner would refuse to start.
 - `verify` skips target sample counts that an earlier round has checked. After round 3, `choose … --round 3` keeps the closest count that was checked in any round, and prints how far off it was.
@@ -69,15 +69,17 @@ A disturbed run is repeated once at the end of its block, as `<run>-repeat`. Bot
 
 - xctrace's messages appear in the runner's output. It gets no answer to a question in the terminal. `run native … --no-prompt` skips its warnings, and is only for when the owner has seen them and agreed.
 - Runs measure 120 s, beginning 20 s after launch, and go on for 10 s, so that the log reaches past the end.
-- If xctrace ends without recording, the session stops. That happens when macOS does not let it attach.
-- A run whose recording did not cover the measured part is repeated once, like a disturbed one.
+- After each recording, the runner exports the samples and prints how many there are, never what they show. The session stops if there is no recording or no sample of our functions.
+- CPU Profiler is not included. In a trial on 2026-12-26 (macOS 27.2.1, Xcode 27.3), macOS refused it the hardware counters (`Failed set kpc configuration: Operation not permitted`), and it recorded nothing.
+- A run is repeated once, like a disturbed one, if its recording did not cover the measured part or holds fewer than 90% of one sample per millisecond.
 
-`<run>.trace` is what xctrace saved. **Do not publish it**: it can name other processes. In `<run>.json`, `condition.tool` says which tool ran, and `tool` holds:
+`<run>.trace` is what xctrace saved, and `<run>.time-profile.xml` holds the samples exported from it. **Do not publish the trace**: it can name other processes. In `<run>.json`, `condition.tool` says which tool ran, and `tool` holds:
 
 | Field | Meaning |
 | --- | --- |
 | `recordingStartedAt` | When xctrace's notification arrived. Missing if it never did |
 | `exitedAt`, `exitStatus` | When the process ended, after saving. A status other than 0 decides nothing, because the recording can still be usable |
+| `samples`, `expectedSamples` | Rows in the export, and one per millisecond recorded |
 | `cpu` | CPU time of the xctrace process since it started, about once a second. System services do part of its work, so this is a lower limit |
 | `cpuNanoseconds` | The same until it ended, saving included |
 | `coversMeasuredPart` | Whether the recording started before the measured part and went on to its end |
