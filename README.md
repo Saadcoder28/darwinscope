@@ -118,7 +118,7 @@ The app's views and state depend only on a small shared interface, not on the en
 - **Bounded memory.** A slow consumer loses the oldest snapshots, and the loss is visible in the sequence numbers.
 - **Undocumented kernel limits are respected.** For example, macOS limits how often third-party apps get fresh memory statistics, so DarwinScope reads them about once a second.
 
-The [architecture document](docs/architecture.md) covers storage, overhead budget and failure handling.
+The [architecture document](docs/architecture.md) covers storage, overhead budget and failure handling. The [debugging history](docs/debugging-history.md) describes the faults we found, how they were fixed and which were never explained.
 
 ## Research
 
