@@ -1,6 +1,6 @@
 # macOS telemetry API feasibility
 
-Status: draft 2, 2026-12-22. Workstream: research.
+Status: draft 2, 2026-12-22, with check V10 and stack targets updated on 2026-12-26. Workstream: research.
 For: the engine workstream, then the app workstream for what the UI can and cannot show.
 
 ## How to read the evidence labels
@@ -11,7 +11,7 @@ For: the engine workstream, then the app workstream for what the UI can and cann
 | **[D]** | Stated in Apple documentation or an Apple session. |
 | **[R]** | Reported by a third party. |
 | **[U]** | Inference or general knowledge. Not checked. |
-| **[M]** | Measured by the engine workstream on the development Mac (Apple M6, macOS 27.2.1) on 2026-12-21, and on 2026-12-22 for V17 and sampling cost. Single run, not a benchmark. |
+| **[M]** | Measured by the engine workstream on the development Mac (Apple M6, macOS 27.2.1) on 2026-12-21, on 2026-12-22 for V17 and sampling cost, and on 2026-12-26 for V10. Single run, not a benchmark. |
 
 **Only items marked [M] have been run on a Mac.** The Mac runs macOS 27, and no macOS 27 kernel source was identified among the published tags, so every other [S] item must still be confirmed there. Section 8 lists the checks (V1 to V17).
 
@@ -25,7 +25,7 @@ For: the engine workstream, then the app workstream for what the UI can and cann
 3. **Other users' processes, including root daemons, return `EPERM`.** That was 186 of 704 processes on the development Mac [M]. They can still be listed with name, uid, parent and start time. Show them as "restricted", never as 0%. [S, M]
 4. **CPU times from `proc_pidinfo` task info and `proc_pid_rusage` are Mach ticks, not nanoseconds.** Convert with `mach_timebase_info`, which is 125/3 on the development Mac [M]. Thread times from `PROC_PIDTHREADINFO` are already nanoseconds, rounded to microseconds. [S]
 5. **CPU counters are cumulative, so a slow sampler loses timing detail but not total CPU time.** This shapes the whole research design.
-6. **Stack sampling is limited to test programs built in this repository.** That is a project rule. A test program that the profiler launches can hand over its own task port, which needs no root, prompt or debugger entitlement [M]. See section 5.
+6. **Stack sampling is limited to programs that cooperate.** The profiler launches them, and in this project they are the test programs of this repository. Such a program can hand over its own task port, which needs no root, prompt or debugger entitlement [M]. See section 5.
 7. **Apple Silicon power through IOReport is unstable.** One project reports that macOS 27 broke the usual counters. Use `ri_energy_nj` instead.
 
 ## 2. Permission model
@@ -62,9 +62,21 @@ These checks do not depend on the target's hardened runtime, so counters for the
 | Fast free-page signal | `sysctl vm.page_free_count` | Not limited: 49 of 50 calls distinct [M]. Undocumented, so optional. |
 | Memory pressure | `DISPATCH_SOURCE_TYPE_MEMORYPRESSURE`, plus `sysctl kern.memorystatus_vm_pressure_level` | The sysctl has no privilege check on macOS [S]. It returns the dispatch-level values, not an ordinal scale. |
 | Swap | `sysctl vm.swapusage` | Public struct `xsw_usage`. |
-| Network per interface | `sysctl` interface MIB (`IFMIB_IFDATA`, `IFDATA_GENERAL`) | See the trap below. |
+| Network per interface | `sysctl` interface MIB (`IFMIB_IFALLDATA`, `IFDATA_GENERAL`) | See the trap below. |
 
-**Network byte-counter trap.** For third-party callers the routing sysctls (`NET_RT_IFLIST`, `NET_RT_IFLIST2`) round byte counts down to 1 KiB. The macro also casts to `uint32_t`, so even the 64-bit `IFLIST2` counters would wrap at 4 GiB. The interface MIB path shows neither step [S, V10].
+**Network byte-counter trap.** For third-party callers the routing sysctls (`NET_RT_IFLIST`, `NET_RT_IFLIST2`) round byte counts down to 1 KiB. The macro also casts to `uint32_t`, so even the 64-bit `IFLIST2` counters would wrap at 4 GiB. The interface MIB path shows neither step [S].
+
+Sending 5 GiB over the loopback interface confirmed this on macOS 27 [M]:
+
+| Source | Bytes counted |
+| --- | --- |
+| Sent by the test, without packet headers | 5,368,709,620 |
+| Interface MIB, with headers | 5,388,037,084 |
+| `NET_RT_IFLIST2` | 1,093,069,824, because it starts again at 4 GiB |
+
+`IFLIST2` also moved in steps of 1 KiB. Reading all 26 interfaces through the MIB took about 2 µs of CPU.
+
+**Traffic per process is not available.** `proc_pid_rusage` has no network fields, and the `libproc` socket calls give buffer sizes, not bytes transferred. The engine workstream found no public header for the source that Apple's `nettop` uses.
 
 ### Per process
 
@@ -133,7 +145,7 @@ It also works with a Swift test program (workload S4) [M]. Median profiler CPU p
 | Option | Coverage | Verdict |
 | --- | --- | --- |
 | A. DarwinScope samples itself | Self | Start here. No permission needed. |
-| B. Test program hands over its task port | Our own test programs only | Selected for M4. No prompt or special entitlement [M]. |
+| B. Program hands over its task port | Programs built to do so. Ours are test programs | Selected for M4. No prompt or special entitlement [M]. |
 | C. `task_for_pid` on `get-task-allow` targets | Our own test programs only | Not needed. The prompt is a privileged step, so ask the owner first if this is ever revisited. |
 | D. Run `/usr/bin/sample` and parse it | Our own test programs only | Fallback. Unverified (V15), and the text format is not an API. |
 | E. `kperf` or `kpc` | Everything | Rejected. Needs root or ktrace ownership [S], and it is private. |
@@ -168,7 +180,7 @@ The [macmon README](https://github.com/vladkens/macmon) says that from macOS 27 
 
 ## 8. Checks to run on the Mac
 
-Record macOS version, build, chip and the raw output for each. The Status column reflects the engine workstream's single run on 2026-12-21, and on 2026-12-22 for V17.
+Record macOS version, build, chip and the raw output for each. The Status column reflects the engine workstream's single run on 2026-12-21, on 2026-12-22 for V17 and on 2026-12-26 for V10.
 
 | ID | Check | Pass condition | Blocks | Status |
 | --- | --- | --- | --- | --- |
@@ -181,7 +193,7 @@ Record macOS version, build, chip and the raw output for each. The Status column
 | V7 | 50 calls per second to `host_processor_info` | No repeated or cached pattern | M1 | Pass, 50 of 50 |
 | V8 | Compare `ri_phys_footprint` of a test program with Activity Monitor | Same value within display rounding | M1 | Not run |
 | V9 | `NOTE_EXIT` on own and root-owned pid | Both register | M1 | Pass |
-| V10 | Move more than 4 GiB, compare interface MIB, `IFLIST2` and `netstat -ib` | MIB keeps counting past 4 GiB | M1 | Not run |
+| V10 | Move more than 4 GiB, compare interface MIB, `IFLIST2` and `netstat -ib` | MIB keeps counting past 4 GiB | M1 | Pass over loopback. `IFLIST2` wrapped at 4 GiB. `netstat -ib` was not compared |
 | V11 | `ri_energy_nj`, `ri_instructions`, `ri_cycles` on a busy process | Non-zero and increasing | M1 | Pass |
 | V12 | Print `hw.perflevelN.name` and per-core indexes. Pin work by QoS and see which levels `ri_user_ptime` counts | Mapping recorded | M1 | Levels recorded. `ri_user_ptime` meaning open |
 | V13 | Run twice as many spinners as cores, compare `ri_runnable_time` with CPU time | Whether the gap tracks contention | M4 | Not run |

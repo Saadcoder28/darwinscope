@@ -2,13 +2,13 @@
 
 Status: describes the code on `main` as of 2026-12-26. Where the two differ, the code wins and this document gets updated. [Section 10](#10-changes-from-the-first-design) lists what changed from the design of 2026-12-22.
 
-DarwinScope has two separate paths. **Monitoring** takes a snapshot of the whole system at a fixed interval, for the app and `dscope`. **Stack profiling** samples the call stacks of one test program, at a rate that a policy adjusts. They share the engine's system calls and clocks, but run independently.
+DarwinScope has two separate paths. **Monitoring** takes a snapshot of the whole system at a fixed interval, for the app and `dscope`. **Stack profiling** samples the call stacks of one program that is built to allow it, at a rate that a policy adjusts. They share the engine's system calls and clocks, but run independently.
 
 ## 1. Monitoring
 
 ```mermaid
 flowchart LR
-  K[macOS kernel] --> C[CPU, memory and process collectors]
+  K[macOS kernel] --> C[CPU, memory, network and process collectors]
   C --> S[Sampler]
   S --> L[LiveTelemetrySource]
   L -- bounded stream --> D[dscope]
@@ -27,25 +27,28 @@ One snapshot takes these steps:
 
 1. `LiveTelemetrySource` wakes at the next multiple of the interval, 1 s by default.
 2. `Sampler` calls each collector. CPU load is read at most every 250 ms, because the kernel counts it in 10 ms ticks. Memory is read about once a second, because the kernel answers from a cache when asked more often. In between, the last value repeats.
-3. `ProcessCollector` lists all processes with `sysctl` and reads each one's counters with `proc_pid_rusage`. It turns counters into rates using the measured time between two readings.
-4. The snapshot carries its sequence number, the measured interval, what it cost to collect, and any part that failed.
-5. Each consumer reads it from its own stream.
+3. `NetworkCollector` reads the byte and packet counters of every network interface with each snapshot.
+4. `ProcessCollector` lists all processes with `sysctl` and reads each one's counters with `proc_pid_rusage`. It turns counters into rates using the measured time between two readings.
+5. The snapshot carries its sequence number, the measured interval, what it cost to collect, and any part that failed.
+6. Each consumer reads it from its own stream.
 
 ## 2. Stack profiling
 
 ```mermaid
 flowchart LR
-  W[Test program] -- hands over its task port --> T[StackTarget]
+  W[Program built to allow it] -- hands over its task port --> T[StackTarget]
   T -- stacks and counters --> P[StackProfiler]
   P -- one finished window --> A[SamplingPolicy]
   A -- rate for the next window --> G[BudgetGuard]
   G -- allowed rate --> P
   Y[Symbolizer] -- function names --> P
+  P -- finished windows --> L[LiveProfileSource]
+  L -- one report a second --> D[dscope profile]
   P -- recorded windows --> R[ExperimentRunner]
   R -- same policy code --> O[Replay]
 ```
 
-1. `StackTarget` launches a test program from this repository. The program sends its own task port to the profiler, which checks that the port belongs to the process that it launched.
+1. `StackTarget` launches a program with an empty environment. The program calls `ds_hand_over_task` from `CDarwinShim`, which sends its own task port to the profiler. The profiler checks that the port belongs to the process that it launched. A program that sends nothing is ended after 5 seconds.
 2. `StackProfiler` works in windows of 50 ms. Within a window it samples at random moments, so that it cannot fall in step with a periodic program.
 3. For each sample, `ds_capture_stack` suspends one thread, reads its registers, follows the frame pointers and resumes it. This part is in C and allocates nothing while the thread is stopped.
 4. `Symbolizer` finds the function of this program that was running, or that called into a system library.
@@ -54,14 +57,20 @@ flowchart LR
 
 **How the adaptive policy decides.** It samples at up to 1000 per second until it has enough samples for its target precision, then at a set minimum rate. In the evaluation, the minimum was half of the budget's rate. It starts a new profile when instructions per cycle move by more than 20%, or when a statistical test finds that recent stacks differ from the earlier ones. The [algorithm document](research/related-work-and-algorithm.md) gives the reasons, and the [evaluation report](research/evaluation-report.md) the measured effect.
 
-Stack profiling is a library that the experiment runner uses. `dscope` and the app do not offer it yet.
+**How `dscope profile` reports it.** `LiveProfileSource` runs the profiler on a thread of its own and sends a `ProfileReport` about once a second, each covering the run so far.
+
+- At a fixed rate, a function's share is its share of the samples.
+- With the adaptive method, it is the policy's estimate averaged over time. Counting samples would overweight the moments just after a change, when it samples most.
+- The precision target is 200 samples and the minimum rate 10 per second for every program. The evaluation tuned the target for each workload, so its accuracy figures do not describe this setup.
+
+The app does not offer stack profiling yet.
 
 ## 3. Modules
 
 | Module | Responsibility | Depends on |
 | --- | --- | --- |
-| `DarwinScopeTelemetry` | Snapshot and finding types, and the `TelemetrySource` protocol. Makes no system calls | Nothing |
-| `CDarwinShim` | C code for launching a test program, passing its task port and reading a stack | System headers |
+| `DarwinScopeTelemetry` | Snapshot, finding and profile types, and the protocols `TelemetrySource` and `ProfileSource`. Makes no system calls | Nothing |
+| `CDarwinShim` | C code for launching a program, passing its task port and reading a stack. Also a library for programs that want to be profiled | System headers |
 | `SamplingPolicies` | Fixed and adaptive policies, random gaps, `BudgetGuard`. Pure functions | Nothing |
 | `DarwinScopeEngine` | Everything that talks to the kernel: collectors, scheduling, thread inspection, stack profiling, symbols | Telemetry, shim, policies |
 | `DarwinScopeStore` | Aggregated history in SQLite | Telemetry |
@@ -86,6 +95,8 @@ Test programs, benchmarks and the experiment runner are listed in the [README](.
 - `sequence` increases by one per snapshot, so a consumer can see that it missed some.
 - `SamplingConfiguration` accepts intervals from 10 ms to 60 s and corrects values outside that range.
 
+Profiles have a protocol of their own, `ProfileSource`, so the app can use a mock for them too. A slow consumer gets only the newest report, because each one covers the whole run so far.
+
 ## 5. Concurrency
 
 | Part | Runs on | Why it is safe |
@@ -93,7 +104,7 @@ Test programs, benchmarks and the experiment runner are listed in the [README](.
 | Snapshot collection | One detached task per stream, at utility priority | The `Sampler` belongs to that task alone |
 | App state (`MonitorModel`) | Main actor | Views and state share one isolation domain |
 | History on disk (`TelemetryStore`) | Its own actor | Only the actor uses the database connection |
-| Stack profiling (`StackProfiler`) | The caller's thread, which it blocks | Not `Sendable`, so the compiler keeps it with one owner |
+| Stack profiling (`StackProfiler`) | The caller's thread, which it blocks. `LiveProfileSource` starts one for it | Not `Sendable`, so the compiler keeps it with one owner |
 
 - **Late ticks are skipped, not caught up.** Deadlines are multiples of the interval, so delays do not add up either.
 - **A slow consumer loses the oldest snapshots.** The stream holds 8 by default. The queue to the store holds 60.
@@ -140,12 +151,13 @@ There is no controlled measurement yet of what the whole app or `dscope` costs o
 | Undocumented core types disagree with the documented counts | Core types are reported as unknown |
 | Mac sleeps | Collection stops. Charts start a new segment |
 | SQLite error or full disk | Live view continues, the app shows the problem, and writing is retried |
-| Test program does not hand over its port, or the port belongs to another process | Stack sampling is refused and the program is stopped |
-| Profiled program ends | Sampling stops with `targetExited` |
+| Launched program does not hand over its port, or the port belongs to another process | Stack sampling is refused and the program is stopped |
+| Profiled program ends | Sampling stops. `dscope profile` shows the result so far |
+| Network interface is replaced by a new one with the same name | Its rate is unknown for that interval |
 
 ## 9. Privacy and security
 
-- **Stack sampling accepts only test programs from this repository that the profiler launched itself.** The check sits where the task port arrives, so no caller can skip it. `pid_for_task` must return the launched process, and that process is not collected before the check, so its PID cannot have been reused. The engine never calls `task_for_pid`.
+- **Stack sampling accepts only programs that the profiler launched itself and that are built to hand over their own task port.** Running apps stay out of reach. The check sits where the task port arrives, so no caller can skip it. `pid_for_task` must return the launched process, and that process is not collected before the check, so its PID cannot have been reused. The engine never calls `task_for_pid`.
 - **The app reads no threads on live data.** `InspectionPolicy` decides before the engine is asked, and allows nothing by default. `dscope --pid` reads the one process that it is given.
 - **Process names and paths are personal data.** The app does not save them. `dscope --save` does, in a file that the user names. Reports leave names out unless the user includes them.
 - History files can be read only by their owner. "Delete history" also empties the write-ahead log.
@@ -174,14 +186,17 @@ There is no controlled measurement yet of what the whole app or `dscope` costs o
 | 4 | An enum for process metrics | Optional or zero | Refused data must stay visible as such |
 | 5 | System SQLite, used directly | A wrapper package | No dependency, and little of the API is needed |
 | 6 | Test programs hand over their own task port | `task_for_pid` with the debugger entitlement | No administrator prompt or special entitlement. It works only for programs that cooperate |
-| 7 | Stack targets limited to our own test programs | Any process that the system allows | Keeps personal data out of reach |
+| 7 | Stack targets limited to programs that cooperate and that the profiler launched | Any process that the system allows | Keeps other apps and their data out of reach. The experiments use this repository's test programs only |
 | 8 | Frame pointers and the link register | Unwind tables | Fast and simple while a thread is stopped. Needs code built with frame pointers |
 | 9 | Detailed power data (IOReport) left out | Include it | It is private. See [feasibility](api-feasibility.md) |
 | 10 | App in its own package | One package | The engine builds and tests without SwiftUI |
+| 11 | Interface MIB for network traffic | Routing sysctls, as in most examples | It counts bytes exactly and past 4 GiB. See [feasibility](api-feasibility.md), check V10 |
+| 12 | Network total from adapters only | All interfaces | Tunnels and bridges pass their traffic on through an adapter, so adding them would count it twice |
 
 ## 12. Known gaps
 
-- Stack profiling is not available in `dscope` or the app.
-- There are no network figures, and disk activity is given per process only.
+- Stack profiling and network traffic are not in the app. History and bottleneck detection do not use network traffic.
+- There is no network traffic per process. The public calls do not provide it.
+- Disk activity is given per process only.
 - Processes that start and exit between two snapshots are not seen.
 - At intervals near 10 ms, CPU rates carry visible error, because the counters can lag by about that much.

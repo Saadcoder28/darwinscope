@@ -10,7 +10,7 @@ DarwinScope reads CPU, memory and process data directly from the Darwin kernel, 
 
 These are medians of ten paired runs per program, part of 250 controlled runs on an Apple M6. All test programs are this project's own, so other programs may behave differently.
 
-> **Status:** the command-line tool and the app show live data from the Mac they run on. Stack sampling works as a library, on this repository's own test programs only.
+> **Status:** the command-line tool and the app show live data from the Mac they run on. `dscope profile` samples the call stacks of programs that are built to allow it, such as this repository's test programs.
 
 ## What works today
 
@@ -20,13 +20,14 @@ These are medians of ten paired runs per program, part of 250 controlled runs on
 | Memory usage, swap and memory pressure | Working, in the app and `dscope` |
 | Per-process CPU and memory | Working, in the app and `dscope`, for the user's own processes |
 | Per-process disk activity and power estimate | Working, in the app and `dscope --json` |
+| Network traffic per interface | Working, in `dscope`. Not in the app yet. No figures per process |
 | Thread list for one selected process | Working, in `dscope` only. Turned off in the app on live data |
 | Live charts | Working, in the app |
 | Bottleneck detection | Working, in `dscope` and on the app's Diagnostics screen: busy cores, memory pressure, growing swap, and processes with lasting CPU use, disk use or memory growth |
 | History saved to disk | Working: total CPU, memory and swap for up to 30 days, in the app and with `dscope --save`, which also records the largest processes |
 | Session reports | Export from the app as a Markdown summary, or as JSON with every reading |
-| Call-stack sampling | Stacks with function names for this repository's own test programs, as a library. Not in `dscope` or the app yet |
-| Adaptive sampling | Policies and a profiler that follows them, evaluated on our own test programs. Not in `dscope` or the app yet |
+| Call-stack sampling | Working, with `dscope profile`, for programs that are built to hand over access to themselves. Not in the app yet |
+| Adaptive sampling | Working, the default of `dscope profile`. Evaluated on our own test programs |
 | Controlled experiments | Done: 250 runs, a one-hour run, a process-counter experiment and a comparison with Apple's Time Profiler |
 
 ## Quick start
@@ -49,6 +50,17 @@ swift run -c release dscope --save history.sqlite      # also record history, wi
 swift run -c release dscope --history history.sqlite   # show the last hour of it
 ```
 
+**Where a program spends its time**
+
+```sh
+swift run -c release dscope profile SyntheticWorkload 75             # adaptive sampling for 10 s
+swift run -c release dscope profile --rate 100 SyntheticWorkload 75  # 100 samples per second
+```
+
+This starts the program, samples its call stacks and lists its functions by share of time. The test program here spends 75% of its work in one function and 25% in another.
+
+Your own program can be profiled by path if it links the `CDarwinShim` library and calls `ds_hand_over_task()` when it starts. Any other program is ended after 5 seconds without having been sampled.
+
 **The app**
 
 ```sh
@@ -66,9 +78,10 @@ flowchart LR
   L --> D[dscope]
   L --> A[SwiftUI app]
   M[MockTelemetrySource] -. sample data .-> A
-  W[Our own test program] -- hands over its task port --> S[StackTarget]
-  P[SamplingPolicies] -- sampling rate --> R[ExperimentRunner]
-  S --> R
+  W[Program built to allow it] -- hands over its task port --> S[StackProfiler]
+  P[SamplingPolicies] -- sampling rate --> S
+  S --> D
+  S --> R[ExperimentRunner]
 ```
 
 The app's views and state depend only on a small shared interface, not on the engine, so they can be tested with sample data.
@@ -80,7 +93,7 @@ The app's views and state depend only on a small shared interface, not on the en
 | [`Sources/DarwinScopeStore`](Sources/DarwinScopeStore) | Aggregated history in a local SQLite database |
 | [`Sources/DarwinScopeDiagnostics`](Sources/DarwinScopeDiagnostics) | Rules that find bottlenecks in snapshots |
 | [`Sources/SamplingPolicies`](Sources/SamplingPolicies) | Fixed and adaptive sampling policies. Pure functions, no system calls |
-| [`Sources/CDarwinShim`](Sources/CDarwinShim) | C code for launching a test program and reading its stacks |
+| [`Sources/CDarwinShim`](Sources/CDarwinShim) | C code for launching a program and reading its stacks. Programs that want to be profiled link it too |
 | [`Sources/dscope`](Sources/dscope) | Command-line tool |
 | [`Sources/SyntheticWorkload`](Sources/SyntheticWorkload) | Test program with a known split of CPU time |
 | [`Sources/WorkloadSupport`](Sources/WorkloadSupport) | Runs seeded phases of work and logs the true time in each function |
@@ -155,7 +168,7 @@ GitHub Actions builds and tests the engine and the app on macOS 26 for pull requ
 - Exported reports leave out process names unless the user includes them.
 - DarwinScope does not need root, private entitlements or changes to System Integrity Protection.
 - The app cannot read the threads of any process on live data. `dscope --pid` reads only the process it is given.
-- Stack sampling accepts only test programs from this repository that DarwinScope launched itself. Each one hands over access to itself, so other processes stay out of reach and no administrator approval is needed.
+- Stack sampling accepts only programs that DarwinScope launched itself and that are built to hand over access to themselves. Running apps and all other programs stay out of reach, and no administrator approval is needed.
 
 ## Known limitations
 
@@ -164,6 +177,10 @@ GitHub Actions builds and tests the engine and the app on macOS 26 for pull requ
 - CPU counters can lag by about 10 ms, so very short sampling intervals carry visible error.
 - Core types come from undocumented device data. They are reported as unknown if they disagree with the documented core counts.
 - Stack sampling has been tried on C and Swift test programs from this repository only. It needs code built with frame pointers.
+- `dscope profile` differs from the evaluated setup: it uses one general precision target and tells apart every function, so the measured accuracy may not carry over.
+- `dscope profile` counts waiting as time too, so a function that sleeps can come out on top.
+- Swift function names are readable on macOS 27 with Swift 6.4 or later. Elsewhere they stay in the compiler's encoded form.
+- Traffic of a virtual machine with a network adapter of its own can be counted twice in the network total.
 - Bottleneck limits are judgement, not measured. High use can be real work, such as a build, and the rules cannot tell the difference.
 - The app has not been tested by listening with VoiceOver. Its controls have accessibility names, but the Export button's new name has not been confirmed in the running app.
 - In one of three tries by hand, "Show Process" on the Diagnostics screen opened the wrong finding. The cause is not known.
@@ -171,5 +188,5 @@ GitHub Actions builds and tests the engine and the app on macOS 26 for pull requ
 
 ## Roadmap
 
-1. Stack sampling in `dscope` or the app
+1. Stack sampling and network traffic in the app
 2. Later: [hardware diagnostics and automated system validation](docs/roadmap.md)
