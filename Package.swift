@@ -9,6 +9,8 @@ let package = Package(
         .library(name: "DarwinScopeEngine", targets: ["DarwinScopeEngine"]),
         .library(name: "DarwinScopeStore", targets: ["DarwinScopeStore"]),
         .library(name: "DarwinScopeDiagnostics", targets: ["DarwinScopeDiagnostics"]),
+        // For programs that want to be profiled: they call ds_hand_over_task when they start.
+        .library(name: "CDarwinShim", targets: ["CDarwinShim"]),
     ],
     targets: [
         // Value types and the TelemetrySource protocol. No system calls, so the app can
@@ -33,7 +35,10 @@ let package = Package(
         .target(name: "DarwinScopeDiagnostics", dependencies: ["DarwinScopeTelemetry"]),
         .testTarget(name: "DarwinScopeDiagnosticsTests", dependencies: ["DarwinScopeDiagnostics"]),
         // Command-line front end, also used to compare the engine with ps and vm_stat.
-        .executableTarget(name: "dscope", dependencies: ["DarwinScopeEngine", "DarwinScopeDiagnostics", "DarwinScopeStore"]),
+        // The workloads are only there so that `dscope profile` finds them next to itself.
+        .executableTarget(name: "dscope", dependencies: [
+            "DarwinScopeEngine", "DarwinScopeDiagnostics", "DarwinScopeStore", "SyntheticWorkload", "PhaseWorkload", "AlgorithmWorkload",
+        ]),
         // Checks kernel behaviour the engine relies on; prints evidence, asserts nothing.
         .executableTarget(name: "FeasibilityChecks"),
         // Measures what one stack sample costs the profiler and its target.
