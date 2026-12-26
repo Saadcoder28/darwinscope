@@ -23,7 +23,7 @@ DarwinScope reads CPU, memory and process data directly from the Darwin kernel, 
 | Session reports | Export from the app as a Markdown summary, or as JSON with every reading |
 | Call-stack sampling | Stacks with function names for this repository's own test programs, as a library. Not in `dscope` or the app yet |
 | Adaptive sampling | Policies and a profiler that follows them, evaluated on our own test programs. Not in `dscope` or the app yet |
-| Controlled experiments | Done: 250 runs, a one-hour run and a process-counter experiment. Not yet compared with Apple's tools |
+| Controlled experiments | Done: 250 runs, a one-hour run, a process-counter experiment and a comparison with Apple's Time Profiler |
 
 ## Quick start
 
@@ -119,6 +119,7 @@ At equal profiling cost, the method was compared with fixed-rate sampling that u
 
 - **Overhead was about 0.1% of one core** at 50 samples per second. The test programs have one thread and shallow stacks, so the saving is small in absolute terms.
 - **One expectation was wrong.** Reading the counters of all processes 10 times a second took 2.79% of a core, not under 0.5%. An adaptive way of reading them was 6% to 8% less accurate than a fixed interval.
+- **Compared with Apple's Time Profiler**, over whole runs of S4, both tools came close to the true CPU times. No function was off by more than 0.6 percentage points with Time Profiler, 0.2 with DarwinScope at the same rate, and 1.7 with the adaptive method, which took about 5% of the samples. DarwinScope's stack reading had been corrected on this very program, and it slowed the program more (1.4% against 0.3%), so this does not make it the better tool. The [report](docs/research/evaluation-report.md#9-comparison-with-time-profiler) explains why.
 - **These are our own test programs on one Mac.** The results may not carry over to other programs.
 - **The idea builds on earlier work**, especially Sembrant et al. (2011). The aim is a measured evaluation on macOS, not a new class of algorithm.
 - **Success thresholds were written down before data was collected**, and every result is reported, including the negative ones.
@@ -160,10 +161,11 @@ GitHub Actions builds and tests the engine and the app on macOS 26 for pull requ
 - Core types come from undocumented device data. They are reported as unknown if they disagree with the documented core counts.
 - Stack sampling has been tried on C and Swift test programs from this repository only. It needs code built with frame pointers.
 - Bottleneck limits are judgement, not measured. High use can be real work, such as a build, and the rules cannot tell the difference.
-- VoiceOver, chart hover, report export and the Diagnostics screen have not been checked by hand on live data.
+- The app has not been tested by listening with VoiceOver. Its controls have accessibility names, but the Export button's new name has not been confirmed in the running app.
+- In one of three tries by hand, "Show Process" on the Diagnostics screen opened the wrong finding. The cause is not known.
+- Saving a report has been tried only in the folder that the save panel opens on.
 
 ## Roadmap
 
 1. Stack sampling in `dscope` or the app
-2. A comparison with Apple's own profiling tools
-3. Later: [hardware diagnostics and automated system validation](docs/roadmap.md)
+2. Later: [hardware diagnostics and automated system validation](docs/roadmap.md)
