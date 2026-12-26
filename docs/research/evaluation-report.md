@@ -16,6 +16,8 @@ Status: results of the evaluation defined in the [experiment methodology](experi
 | One-hour run: memory grows by at most 1 MB | 0.21 MB, one run | Met |
 | H3: reading all process counters at 10 Hz costs less than 0.5% of one core | 2.79% | **Not met** |
 
+In a [separate comparison](#9-comparison-with-time-profiler), Apple's Time Profiler and DarwinScope both came close to the true totals of S4.
+
 What this does not show:
 
 - **It is not a new technique.** It builds on Sembrant et al. (2011), and it was not compared with their method or any other published one.
@@ -121,7 +123,42 @@ So reads are worth saving, but the adaptive scheme that was tested does not help
 
 These are three runs of one workload, and they rule out only this scheme.
 
-## 9. Limitations
+## 9. Comparison with Time Profiler
+
+This asks a different question from the rest of the report: over a whole run, how close does each tool's total come to the CPU time that the program logged? It says nothing about following changes, which is what the adaptive method is for. There was no pass or fail. The [plan](native-tools-plan.md) and the analysis script were fixed before the first run.
+
+20 runs of S4 on 26 December 2026: four conditions on five new seeds, same Mac and macOS version as above, build `18f8ca8`, Xcode 27.3. None was disturbed or repeated. The table shows the median and, in brackets, the range over five runs.
+
+| | Time Profiler | DarwinScope, 1000 per second | DarwinScope, adaptive |
+| --- | --- | --- | --- |
+| Error, from 0 to 2 | 0.010 (0.008 to 0.014) | 0.003 (0.002 to 0.006) | 0.022 (0.012 to 0.037) |
+| Largest difference in one function, percentage points | 0.40 (0.31 to 0.57) | 0.10 (0.06 to 0.19) | 0.88 (0.47 to 1.72) |
+| Samples in no timed function | 0.45% (0.38% to 0.70%) | 0.03% (0.02% to 0.04%) | 0.01% (0% to 0.18%) |
+| Samples in 120 s | 119,900 | 115,400 | 5,600 (3,500 to 5,900) |
+| Slowdown of the program | 0.3% (-0.9% to 0.7%) | 1.4% (1.2% to 2.0%) | 0.7% (-0.3% to 1.7%) |
+
+**All three totals were close to the truth.** No function was off by more than 1.7 percentage points in any run.
+
+**At about the same rate, DarwinScope's error was lower than Time Profiler's in all five runs, but this is not a fair win:**
+
+- Most of Time Profiler's error comes from samples that name a small library routine, such as a dictionary lookup, but not the function that called it. The comparison counts them as unattributed. The routine itself is reported correctly.
+- DarwinScope had the same problem on this very program, and was changed to avoid it before the evaluation ([feasibility document](../api-feasibility.md), section 5). Time Profiler never had that chance.
+- Time Profiler works on any program and records much more.
+
+**Time Profiler disturbed the program less** at that rate. DarwinScope stops the thread for each sample, which cost the program about 1.4% of its speed.
+
+**The adaptive method came within 0.5 to 1.7 percentage points with about 5% of the samples.** Fewer samples mean a larger error in a total, as expected.
+
+**Costs cannot be compared.** DarwinScope's sampling thread used 1.50% of one core at 1000 samples per second and 0.10% with the adaptive method. The `xctrace` process used 0.02% while recording, but system services and the kernel do much of its work. The load of the whole Mac varied too much between runs to show the difference.
+
+**What limits this comparison**
+
+- **CPU Profiler is missing.** Apple recommends it over Time Profiler as more accurate. It could not record, because macOS refused it the processor's hardware counters, and no way around that was tried.
+- **The recording's clock had to be aligned** with the program's log, because it started 0.65 to 0.69 s before `xctrace` reported the recording. Without this step, Time Profiler's median error would be 0.015.
+- **Memory pressure was at warning level** in all of two runs (adaptive and no profiler, seed 1101) and part of two more (no profiler, seed 1102, and Time Profiler, seed 1103). Slowdown on seeds 1101 and 1102 is measured against such runs, so it is less certain.
+- Five runs of one program on one Mac.
+
+## 10. Limitations
 
 - **One Mac, one chip, one macOS version.**
 - **Our own workloads.** They cooperate by handing over access, never wait or sleep, and may favor the method without our intending it.
@@ -129,9 +166,9 @@ These are three runs of one workload, and they rule out only this scheme.
 - **Two tuned values missed the 5% cost limit**, both on S3. The methodology, section 11, explains why they stayed.
 - **Conditions were not perfectly controlled.** Other apps were left open during tuning. For the evaluation, nobody confirmed that all of them were closed. System load briefly reached 61% in one run, but the test programs always kept at least 97% of a core.
 - **Deep stacks and many threads were not tested.** A sample costs more there, so adapting could matter more.
-- **Apple's own tools have not been compared yet** (methodology, section 9).
+- **Of Apple's tools, only Time Profiler was compared** (section 9), and on one workload.
 
-## 10. Reproducing the results
+## 11. Reproducing the results
 
 Every table comes from [`results/`](results), written by [`analyze.py`](analysis/analyze.py):
 
@@ -152,5 +189,13 @@ The raw data is on the branch `engine/evaluation-data`, which holds data only an
 | `first.tar.gz` | `3201c4e0c5db0e9e70d7be000d0a32cf49617ce7c7c39545c08629c558768b30` |
 | `second.tar.gz` | `b2c596116e8c8d29fd68536409d47c182924a223ee9703c7d10e0dfcb630d56f` |
 | `experiments.tar.gz` | `b2ddb3b953bf8e47d556517fe4e90edea66627b126b01e96cce4f0aabff4cc5c` |
+
+The comparison with Time Profiler is on the branch `engine/native-data`, also data only:
+
+```sh
+git fetch origin e19040a5163d60acd58933b50346021b3be9510e
+git archive e19040a5163d60acd58933b50346021b3be9510e native | tar x
+python3 docs/research/analysis/compare_native.py native --out out-native
+```
 
 To collect new data, follow [Running the experiments](../../Experiments/README.md).
