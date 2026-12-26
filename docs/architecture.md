@@ -44,6 +44,7 @@ flowchart LR
   Y[Symbolizer] -- function names --> P
   P -- finished windows --> L[LiveProfileSource]
   L -- one report a second --> D[dscope profile]
+  L -- one report a second --> U[ProfileModel in the app]
   P -- recorded windows --> R[ExperimentRunner]
   R -- same policy code --> O[Replay]
 ```
@@ -57,13 +58,13 @@ flowchart LR
 
 **How the adaptive policy decides.** It samples at up to 1000 per second until it has enough samples for its target precision, then at a set minimum rate. In the evaluation, the minimum was half of the budget's rate. It starts a new profile when instructions per cycle move by more than 20%, or when a statistical test finds that recent stacks differ from the earlier ones. The [algorithm document](research/related-work-and-algorithm.md) gives the reasons, and the [evaluation report](research/evaluation-report.md) the measured effect.
 
-**How `dscope profile` reports it.** `LiveProfileSource` runs the profiler on a thread of its own and sends a `ProfileReport` about once a second, each covering the run so far.
+**How `dscope profile` and the app report it.** `LiveProfileSource` runs the profiler on a thread of its own and sends a `ProfileReport` about once a second, each covering the run so far.
 
 - At a fixed rate, a function's share is its share of the samples.
 - With the adaptive method, it is the policy's estimate averaged over time. Counting samples would overweight the moments just after a change, when it samples most.
 - The precision target is 200 samples and the minimum rate 10 per second for every program. The evaluation tuned the target for each workload, so its accuracy figures do not describe this setup.
 
-The app does not offer stack profiling yet.
+The app's `ProfileModel` runs one profile at a time and offers a fixed list, `ProfileTarget.testPrograms`, with three test programs of this repository. Quitting ends a running profile first, because a program could otherwise stay paused in the middle of a sample.
 
 ## 3. Modules
 
@@ -95,14 +96,14 @@ Test programs, benchmarks and the experiment runner are listed in the [README](.
 - `sequence` increases by one per snapshot, so a consumer can see that it missed some.
 - `SamplingConfiguration` accepts intervals from 10 ms to 60 s and corrects values outside that range.
 
-Profiles have a protocol of their own, `ProfileSource`, so the app can use a mock for them too. A slow consumer gets only the newest report, because each one covers the whole run so far.
+Profiles have a protocol of their own, `ProfileSource`, so the app uses a mock for them with sample data. A slow consumer gets only the newest report, because each one covers the whole run so far.
 
 ## 5. Concurrency
 
 | Part | Runs on | Why it is safe |
 | --- | --- | --- |
 | Snapshot collection | One detached task per stream, at utility priority | The `Sampler` belongs to that task alone |
-| App state (`MonitorModel`) | Main actor | Views and state share one isolation domain |
+| App state (`MonitorModel`, `ProfileModel`) | Main actor | Views and state share one isolation domain |
 | History on disk (`TelemetryStore`) | Its own actor | Only the actor uses the database connection |
 | Stack profiling (`StackProfiler`) | The caller's thread, which it blocks. `LiveProfileSource` starts one for it | Not `Sendable`, so the compiler keeps it with one owner |
 
@@ -157,7 +158,7 @@ There is no controlled measurement yet of what the whole app or `dscope` costs o
 
 ## 9. Privacy and security
 
-- **Stack sampling accepts only programs that the profiler launched itself and that are built to hand over their own task port.** Running apps stay out of reach. The check sits where the task port arrives, so no caller can skip it. `pid_for_task` must return the launched process, and that process is not collected before the check, so its PID cannot have been reused. The engine never calls `task_for_pid`.
+- **Stack sampling accepts only programs that the profiler launched itself and that are built to hand over their own task port.** Running apps stay out of reach. The app itself can start only three test programs. The check sits where the task port arrives, so no caller can skip it. `pid_for_task` must return the launched process, and that process is not collected before the check, so its PID cannot have been reused. The engine never calls `task_for_pid`.
 - **The app reads no threads on live data.** `InspectionPolicy` decides before the engine is asked, and allows nothing by default. `dscope --pid` reads the one process that it is given.
 - **Process names and paths are personal data.** The app does not save them. `dscope --save` does, in a file that the user names. Reports leave names out unless the user includes them.
 - History files can be read only by their owner. "Delete history" also empties the write-ahead log.
@@ -195,7 +196,7 @@ There is no controlled measurement yet of what the whole app or `dscope` costs o
 
 ## 12. Known gaps
 
-- Stack profiling and network traffic are not in the app. History and bottleneck detection do not use network traffic.
+- Network traffic is not in the app. History and bottleneck detection do not use network traffic.
 - There is no network traffic per process. The public calls do not provide it.
 - Disk activity is given per process only.
 - Processes that start and exit between two snapshots are not seen.

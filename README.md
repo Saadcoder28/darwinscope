@@ -26,8 +26,8 @@ These are medians of ten paired runs per program, part of 250 controlled runs on
 | Bottleneck detection | Working, in `dscope` and on the app's Diagnostics screen: busy cores, memory pressure, growing swap, and processes with lasting CPU use, disk use or memory growth |
 | History saved to disk | Working: total CPU, memory and swap for up to 30 days, in the app and with `dscope --save`, which also records the largest processes |
 | Session reports | Export from the app as a Markdown summary, or as JSON with every reading |
-| Call-stack sampling | Working, with `dscope profile`, for programs that are built to hand over access to themselves. Not in the app yet |
-| Adaptive sampling | Working, the default of `dscope profile`. Evaluated on our own test programs |
+| Call-stack sampling | Working, with `dscope profile`, for programs that are built to hand over access to themselves. The app's Profile screen offers this repository's three test programs |
+| Adaptive sampling | Working, the default of `dscope profile` and the app's Profile screen. Evaluated on our own test programs |
 | Controlled experiments | Done: 250 runs, a one-hour run, a process-counter experiment and a comparison with Apple's Time Profiler |
 
 ## Quick start
@@ -81,6 +81,7 @@ flowchart LR
   W[Program built to allow it] -- hands over its task port --> S[StackProfiler]
   P[SamplingPolicies] -- sampling rate --> S
   S --> D
+  S --> A
   S --> R[ExperimentRunner]
 ```
 
@@ -177,9 +178,10 @@ GitHub Actions builds and tests the engine and the app on macOS 26 for pull requ
 - CPU counters can lag by about 10 ms, so very short sampling intervals carry visible error.
 - Core types come from undocumented device data. They are reported as unknown if they disagree with the documented core counts.
 - Stack sampling has been tried on C and Swift test programs from this repository only. It needs code built with frame pointers.
-- `dscope profile` differs from the evaluated setup: it uses one general precision target and tells apart every function, so the measured accuracy may not carry over.
-- `dscope profile` counts waiting as time too, so a function that sleeps can come out on top.
+- `dscope profile` and the Profile screen differ from the evaluated setup: they use one general precision target and tell apart every function, so the measured accuracy may not carry over.
+- They count waiting as time too, so a function that sleeps can come out on top.
 - Swift function names are readable on macOS 27 with Swift 6.4 or later. Elsewhere they stay in the compiler's encoded form.
+- The Profile screen has been tested with the real engine and drawn offscreen, but not yet used by hand in a window.
 - Traffic of a virtual machine with a network adapter of its own can be counted twice in the network total.
 - Bottleneck limits are judgement, not measured. High use can be real work, such as a build, and the rules cannot tell the difference.
 - The app has not been tested by listening with VoiceOver. Its controls have accessibility names, but the Export button's new name has not been confirmed in the running app.
@@ -188,5 +190,5 @@ GitHub Actions builds and tests the engine and the app on macOS 26 for pull requ
 
 ## Roadmap
 
-1. Stack sampling and network traffic in the app
+1. Network traffic in the app
 2. Later: [hardware diagnostics and automated system validation](docs/roadmap.md)
