@@ -44,6 +44,8 @@ public final class StackProfiler {
     /// Function names by number. Number 0 stands for samples in no known function of the program.
     public private(set) var functions = ["?"]
     public private(set) var policy: SamplingPolicy
+    /// Asked before every window; true ends the run early.
+    var isStopped: () -> Bool = { false }
     private var numbers: [String: Int] = [:]
     private var budget: BudgetGuard
     private let target: StackTarget
@@ -78,7 +80,7 @@ public final class StackProfiler {
         let timer = PreciseTimer()
         var counters = try target.counters()
         var cpu = Clock.threadCPUNanoseconds()
-        while start < end {
+        while start < end, !isStopped() {
             let windowEnd = start + SamplingPolicy.windowNanoseconds
             let rate = budget.allowed(policy.rate)
             var samples: [ProfileWindow.Sample] = []

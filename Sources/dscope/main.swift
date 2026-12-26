@@ -8,6 +8,7 @@ let usage = """
     usage: dscope [--interval ms] [--count n] [--top n] [--json] [--save file]
            dscope --history file [--last minutes] [--top n]
            dscope --pid pid
+           dscope profile [--rate n] [--seconds n] [--top n] [--json] program [arguments]
 
       --interval ms  time between snapshots, 10 to 60000 (default 1000)
       --count n      snapshots to print (default: until interrupted)
@@ -18,11 +19,32 @@ let usage = """
       --history file show recorded history and exit
       --last minutes how far back to show (default 60)
       --pid pid      list the threads of one process and exit
+
+    profile starts a program, samples its call stacks and shows where its time went. It works with
+    this package's test programs, by name (SyntheticWorkload, PhaseWorkload, AlgorithmWorkload),
+    and with programs built to hand over access to themselves, by path. Any other program is
+    ended after 5 seconds. The program's own output goes to standard error.
+
+      --rate n       samples per second, 10 to 1000 (default: adaptive)
+      --seconds n    how long to profile, 1 to 3600 (default 10)
     """
 
 func fail(_ message: String) -> Never {
     FileHandle.standardError.write(Data("dscope: \(message)\n\(usage)\n".utf8))
     exit(64)
+}
+
+func warn(_ message: String) { FileHandle.standardError.write(Data("dscope: \(message)\n".utf8)) }
+func stop(_ message: String) -> Never {
+    warn(message)
+    exit(1)
+}
+
+func percent(_ fraction: Double) -> String { String(format: "%.1f%%", fraction * 100) }
+
+if CommandLine.arguments.dropFirst().first == "profile" {
+    await printProfile(CommandLine.arguments.dropFirst(2))
+    exit(0)
 }
 
 var interval = 1000, count = Int.max, top = 10, json = false
@@ -56,14 +78,7 @@ while let option = arguments.popFirst() {
     }
 }
 
-func warn(_ message: String) { FileHandle.standardError.write(Data("dscope: \(message)\n".utf8)) }
-func stop(_ message: String) -> Never {
-    warn(message)
-    exit(1)
-}
-
 func megabytes(_ bytes: UInt64) -> String { String(format: "%.1f MB", Double(bytes) / 1_048_576) }
-func percent(_ fraction: Double) -> String { String(format: "%.1f%%", fraction * 100) }
 func milliseconds(_ nanoseconds: UInt64) -> String { String(format: "%.2f ms", Double(nanoseconds) / 1e6) }
 
 func describe(_ finding: Finding) -> String {

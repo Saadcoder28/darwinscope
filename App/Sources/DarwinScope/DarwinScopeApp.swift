@@ -11,9 +11,14 @@ struct DarwinScopeApp: App {
     @NSApplicationDelegateAdaptor private var delegate: AppDelegate
     @State private var model: MonitorModel
     @State private var exporter: ReportExporter
+    @State private var profile: ProfileModel
     private let launchProblem: String?
 
     init() {
+        // The test programs are built next to the app's own binary, in the bundle too.
+        let folder = (Bundle.main.executableURL ?? URL(filePath: CommandLine.arguments[0])).resolvingSymlinksInPath()
+            .deletingLastPathComponent()
+        let targets = ProfileTarget.testPrograms(in: folder)
         // Invented data, for screenshots and demonstrations that must not show real processes.
         if CommandLine.arguments.contains("--sample-data") {
             launchProblem = nil
@@ -22,6 +27,7 @@ struct DarwinScopeApp: App {
             )
             self.model = model
             exporter = ReportExporter(model: model, origin: .sample)
+            profile = ProfileModel(source: MockProfileSource(), targets: targets)
         } else {
             // No process may be inspected in detail until there are test workloads to allow.
             var saved: SavedHistory?
@@ -39,6 +45,7 @@ struct DarwinScopeApp: App {
             )
             self.model = model
             exporter = ReportExporter(model: model, origin: .live)
+            profile = ProfileModel(source: LiveProfileSource(), targets: targets)
         }
         // A binary started by `swift run` has no bundle, so it would get no Dock icon or menus.
         NSApplication.shared.setActivationPolicy(.regular)
@@ -55,9 +62,10 @@ struct DarwinScopeApp: App {
 
     var body: some Scene {
         Window("DarwinScope", id: "main") {
-            RootView(exporter: exporter, launchProblem: launchProblem)
+            RootView(exporter: exporter, launchProblem: launchProblem, profile: profile)
                 .onAppear {
                     delegate.model = model
+                    delegate.profile = profile
                     model.start()
                     NSApplication.shared.activate()
                 }
@@ -67,16 +75,24 @@ struct DarwinScopeApp: App {
     }
 }
 
-/// Holds up quitting for the moment it takes to save the readings still in memory.
+/// Holds up quitting for the moment it takes to save the readings still in memory, and to end a
+/// profile. Quitting in the middle of a sample could leave the test program paused for good.
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     var model: MonitorModel?
+    var profile: ProfileModel?
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard let model, let saved = model.savedHistory else { return .terminateNow }
-        model.pause()
+        let isProfiling = profile?.status == .running
+        let saved = model?.savedHistory
+        guard isProfiling || saved != nil else { return .terminateNow }
+        profile?.stop()
+        model?.pause()
         Task {
-            await saved.close()
+            // The profiler looks for the end between short stretches of sampling and tells nobody
+            // when it is done, so this leaves it ample time.
+            if isProfiling { try? await Task.sleep(for: .milliseconds(500)) }
+            await saved?.close()
             sender.reply(toApplicationShouldTerminate: true)
         }
         return .terminateLater

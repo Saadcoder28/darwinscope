@@ -9,7 +9,7 @@ public enum DataOrigin: Sendable {
 
 public struct RootView: View {
     enum Section: String, CaseIterable, Identifiable {
-        case dashboard, processes, history, diagnostics
+        case dashboard, processes, history, diagnostics, profile
 
         var id: Self { self }
         var title: String {
@@ -18,6 +18,7 @@ public struct RootView: View {
             case .processes: "Processes"
             case .history: "History"
             case .diagnostics: "Diagnostics"
+            case .profile: "Profile"
             }
         }
         var symbol: String {
@@ -26,6 +27,7 @@ public struct RootView: View {
             case .processes: "list.bullet.rectangle"
             case .history: "clock.arrow.circlepath"
             case .diagnostics: "stethoscope"
+            case .profile: "chart.bar.xaxis"
             }
         }
     }
@@ -34,9 +36,12 @@ public struct RootView: View {
     private var model: MonitorModel { exporter.model }
     private var origin: DataOrigin { exporter.origin }
     private let launchProblem: String?
+    /// Nil when there is nothing to take profiles with.
+    private let profile: ProfileModel?
     @State private var section: Section? = .dashboard
 
-    public init(exporter: ReportExporter, launchProblem: String? = nil) {
+    public init(exporter: ReportExporter, launchProblem: String? = nil, profile: ProfileModel? = nil) {
+        self.profile = profile
         self.launchProblem = launchProblem
         self.exporter = exporter
     }
@@ -59,6 +64,8 @@ public struct RootView: View {
                         model.selection = finding.process
                         section = .processes
                     }
+                case .profile:
+                    if let profile { ProfileView(model: profile) }
                 }
             }
             .navigationTitle((section ?? .dashboard).title)
@@ -71,9 +78,15 @@ public struct RootView: View {
         .modifier(ReportSaving(exporter: exporter))
     }
 
-    /// Without a detector an empty Diagnostics screen would wrongly suggest that all is well.
     private var sections: [Section] {
-        Section.allCases.filter { $0 != .diagnostics || model.hasDiagnostics }
+        Section.allCases.filter { section in
+            switch section {
+            // Without a detector an empty Diagnostics screen would wrongly suggest that all is well.
+            case .diagnostics: model.hasDiagnostics
+            case .profile: profile != nil
+            default: true
+            }
+        }
     }
 
     @ViewBuilder private var notices: some View {

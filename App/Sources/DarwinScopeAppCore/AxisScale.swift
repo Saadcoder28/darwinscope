@@ -29,4 +29,11 @@ public enum AxisScale {
         while top < value, top < 1024 { top *= 2 }
         return 0...top
     }
+
+    /// 50, 100, 200, 400… samples per second.
+    public static func rate(upTo value: Double) -> ClosedRange<Double> {
+        var top = 50.0
+        while top < value, top < 1_000_000 { top *= 2 }
+        return 0...top
+    }
 }

@@ -29,6 +29,8 @@ macro ships only with Xcode, and it adds the Swift Testing plugin to the search 
 | `Downsampling` | Reduces a series for drawing but keeps each bucket's extremes, so spikes stay |
 | `ProcessQuery` | Search, scope and sort for the process list |
 | `MockTelemetrySource` | Seeded, invented telemetry for tests and UI work |
+| `ProfileModel` | Main-actor state of the Profile screen: runs one profile at a time |
+| `MockProfileSource` | Invented profiles for tests and UI work, starts no program |
 
 Rules the views rely on:
 
@@ -68,6 +70,18 @@ latest and highest value, its limit and how long it has lasted. Sample data uses
 
 While the pointer is over the list, the rows keep their places so that a button does not move just
 before a click. Their values still update, and a note counts the findings that are not listed yet.
+
+## Profile
+
+The Profile screen starts one of the project's own test programs, samples it through the engine's
+`ProfileSource`, and ends it. It shows each function's share of time, the sampling rate as it
+changes, the number of samples and what the sampling costs. `ProfileTarget.testPrograms` is the
+whole list of programs it can start, and the app has no way to choose another. The programs are
+built along with the app and lie next to it, in the bundle too. Sample data uses
+`MockProfileSource`.
+
+The rate is worked out from the sample counts of consecutive reports, about a second apart, so
+faster changes are averaged.
 
 ## Reports
 
