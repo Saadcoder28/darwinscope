@@ -145,10 +145,11 @@ At equal profiling cost, the method was compared with fixed-rate sampling that u
 
 | Document | Contents |
 | --- | --- |
+| [Research report](docs/research/report.md) | **Start here.** Question, earlier work, method, results, failures and limits in one document |
 | [API feasibility](docs/api-feasibility.md) | Which macOS APIs are usable, their permissions and their accuracy limits |
 | [Related work and algorithm](docs/research/related-work-and-algorithm.md) | Prior research, candidates and simulation results |
 | [Experiment methodology](docs/research/experiment-methodology.md) | Workloads, baselines, metrics and success thresholds. Fixed since 22 December 2026 |
-| [Evaluation report](docs/research/evaluation-report.md) | Results, limitations and how to reproduce them |
+| [Evaluation report](docs/research/evaluation-report.md) | Every result, limitations and how to reproduce them |
 | [Running the experiments](Experiments/README.md) | Steps, duration and data format |
 | [Experiment analysis](docs/research/analysis/README.md) | The script that turns raw data into tables and verdicts |
 
