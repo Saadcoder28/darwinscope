@@ -1,6 +1,6 @@
 # Experiment analysis
 
-`analyze.py` turns the raw data of the sampling experiment into its tables and figure. It follows sections 5 to 8 of the [methodology](../experiment-methodology.md). It was written before any evaluation data existed. So far it has run on invented data and on a short trial session from the Mac (ten 4-second runs), which only checks the format.
+`analyze.py` turns the raw data of the sampling experiment into its tables and figure. It follows sections 5 to 8 of the [methodology](../experiment-methodology.md). It was written before any evaluation data existed and was not changed for it. The results are in the [evaluation report](../evaluation-report.md).
 
 ```sh
 python3 -m pip install numpy matplotlib
@@ -28,6 +28,8 @@ The output has two directories. `main` uses the repeat of every disturbed run, a
 | Counter error (C1) | The first 10 s are left out. Every policy may use the last reading, so that each has an estimate up to the end |
 | Bursts cut off by the end (C1) | Assumed to go on at the average pace of that process's finished bursts |
 | Reads of the square-root split (C1) | Chosen only from the readings it takes itself, as in the simulation, with the same cost for every process |
+
+`check_h1.py` recomputes the primary result (H1) from the raw files as a cross-check. It shares no code with `analyze.py`.
 
 A run whose replay differs from the live run stops the analysis.
 
