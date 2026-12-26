@@ -8,10 +8,10 @@ public enum DataOrigin: Sendable {
 }
 
 public struct RootView: View {
-    enum Section: String, CaseIterable, Identifiable {
+    public enum Section: String, CaseIterable, Identifiable, Sendable {
         case dashboard, processes, history, diagnostics, profile
 
-        var id: Self { self }
+        public var id: Self { self }
         var title: String {
             switch self {
             case .dashboard: "Dashboard"
@@ -38,9 +38,10 @@ public struct RootView: View {
     private let launchProblem: String?
     /// Nil when there is nothing to take profiles with.
     private let profile: ProfileModel?
-    @State private var section: Section? = .dashboard
+    @State private var section: Section?
 
-    public init(exporter: ReportExporter, launchProblem: String? = nil, profile: ProfileModel? = nil) {
+    public init(exporter: ReportExporter, launchProblem: String? = nil, profile: ProfileModel? = nil, section: Section = .dashboard) {
+        _section = State(initialValue: section)
         self.profile = profile
         self.launchProblem = launchProblem
         self.exporter = exporter

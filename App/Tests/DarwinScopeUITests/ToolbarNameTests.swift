@@ -24,4 +24,25 @@ import Testing
             return Set(["Sampling interval", "Resume", "Export"]).isSubset(of: names)
         })
     }
+
+    /// Each screen is recognized by a text that no other one has.
+    @Test(arguments: RootView.Section.allCases) func opensOnTheChosenScreen(_ section: RootView.Section) {
+        let model = MonitorModel(source: MockTelemetrySource(), detector: SampleFindingDetector())
+        let profile = ProfileModel(
+            source: MockProfileSource(), targets: ProfileTarget.testPrograms(in: URL(filePath: "/programs"))
+        )
+        let controller = NSHostingController(rootView: RootView(
+            exporter: ReportExporter(model: model, origin: .sample), profile: profile, section: section
+        ))
+        let window = NSWindow(contentViewController: controller)
+        window.isReleasedWhenClosed = false
+        let text = switch section {
+        case .dashboard: "Busiest processes"
+        case .processes: "Select a process"
+        case .history: "Everything kept"
+        case .diagnostics: "No findings right now."
+        case .profile: "Test program"
+        }
+        #expect(waitUntil { exposedElements(in: controller.view).contains { $0.name == text } })
+    }
 }

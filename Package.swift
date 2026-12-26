@@ -50,7 +50,7 @@ let package = Package(
         // Plans, conditions and data of the sampling experiments.
         .target(name: "ExperimentSupport", dependencies: ["DarwinScopeEngine", "SamplingPolicies"]),
         // Runs the experiments of docs/research/experiment-methodology.md.
-        .executableTarget(name: "ExperimentRunner", dependencies: ["ExperimentSupport", "PhaseWorkload", "AlgorithmWorkload", "BurstWorkload"]),
+        .executableTarget(name: "ExperimentRunner", dependencies: ["ExperimentSupport", "PhaseWorkload", "AlgorithmWorkload", "BurstWorkload", "dscope"]),
         .testTarget(name: "ExperimentSupportTests", dependencies: ["ExperimentSupport"]),
         // Whether sampling disturbs the counters that the adaptive policy reacts to.
         .executableTarget(name: "CounterCheck", dependencies: ["DarwinScopeEngine", "ExperimentSupport", "SamplingPolicies", "PhaseWorkload", "AlgorithmWorkload"]),
