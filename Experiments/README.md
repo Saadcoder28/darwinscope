@@ -23,10 +23,12 @@ swift build -c release
 | 9. One hour of S4 (L1) | `run sustained <data> --tuned Experiments/tuned.json` | 1 | 1.0 |
 | 10. Bursty processes (C1) | `bursts <data>` | 3 | 0.1 |
 | 11. Cost of reading all counters (H3) | `counter-cost <data>` | 1 | 0.03 |
+| 12. Trial of Apple's tools, **with the Mac's owner present** | `run native-trial <data>` | 2 | 0.05 |
+| 13. Comparison with Apple's tools | `run native <data> --tuned Experiments/tuned.json` | 25 | 1.3 |
 
 - `<data>` must lie outside the git checkout, for example in `../experiment-data`. Inside it, the new files would count as uncommitted changes, and the runner would refuse to start.
 - `verify` skips target sample counts that an earlier round has checked. After round 3, `choose … --round 3` keeps the closest count that was checked in any round, and prints how far off it was.
-- Every stage except `trial` needs a release build, a committed checkout and mains power.
+- Every stage except `trial` and `native-trial` needs a release build, a committed checkout and mains power.
 - Before each run, six 5-second readings of system CPU in a row must be below 5% with a nominal thermal state. After 10 minutes without that, the session stops.
 - To go on after a stop, repeat the command. Finished runs are kept. What a cut-off run left behind moves to `interrupted-<time>/`.
 - `run trial <data> --tuned <file> --seconds 4 --no-wait` tries out the tools in about a minute, on seeds that no experiment uses.
@@ -51,6 +53,7 @@ Each stage has a directory in `<data>`; `verify` has one per round. All times ar
 | `targetShares` | The target's share of one core in each measured second |
 | `isDisturbed` | More than two of those below 0.9, or a thermal state that was not nominal |
 | `replayMatches` | Whether replaying the windows gave the same detections as the live run. Anything but `true` in a sampled run is a bug |
+| `tool` | Only for runs with one of Apple's tools, see below |
 
 **`<run>.windows.jsonl`**: one line per 50 ms window, warm-up included: end time, duration, rate asked for, samples as time and function number, the target's instructions, cycles and CPU time, the profiler's CPU time, and `change` (`counters` or `stacks`) if the policy detected one.
 
@@ -59,6 +62,25 @@ Each stage has a directory in `<data>`; `verify` has one per round. All times ar
 **`<run>.log`**: what the workload says it really did. [`WorkloadSupport.h`](../Sources/WorkloadSupport/include/WorkloadSupport.h) describes the lines. A phase starts at its `begin` line. The last line can be cut off, because the workload is killed at the end.
 
 A disturbed run is repeated once at the end of its block, as `<run>-repeat`. Both stay.
+
+### The comparison with Apple's tools
+
+`native/` and `native-trial/` follow the [plan](../docs/research/native-tools-plan.md). They record only our own workload S4, which the runner launches, by its process ID. **Do not start either without the owner's agreement**: macOS may ask for a password or show a warning.
+
+- xctrace's messages appear in the runner's output. It gets no answer to a question in the terminal. `run native … --no-prompt` skips its warnings, and is only for when the owner has seen them and agreed.
+- Runs measure 120 s, beginning 20 s after launch, and go on for 10 s, so that the log reaches past the end.
+- If xctrace ends without recording, the session stops. That happens when macOS does not let it attach.
+- A run whose recording did not cover the measured part is repeated once, like a disturbed one.
+
+`<run>.trace` is what xctrace saved. **Do not publish it**: it can name other processes. In `<run>.json`, `condition.tool` says which tool ran, and `tool` holds:
+
+| Field | Meaning |
+| --- | --- |
+| `recordingStartedAt` | When xctrace's notification arrived. Missing if it never did |
+| `exitedAt`, `exitStatus` | When the process ended, after saving. A status other than 0 decides nothing, because the recording can still be usable |
+| `cpu` | CPU time of the xctrace process since it started, about once a second. System services do part of its work, so this is a lower limit |
+| `cpuNanoseconds` | The same until it ended, saving included |
+| `coversMeasuredPart` | Whether the recording started before the measured part and went on to its end |
 
 ### The second experiment
 

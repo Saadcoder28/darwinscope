@@ -27,11 +27,18 @@ public struct Condition: Sendable, Hashable, Codable {
     /// Samples per second of the main baseline, which defines the budget. Fixed policies use it as
     /// their rate, and adaptive ones half of it as their minimum.
     public var budget: Double
+    /// One of Apple's profilers in place of ours. Then there is no policy.
+    public var tool: NativeTool?
 
     public init(_ workload: Workload, _ policy: PolicyKind?, _ budget: Double) {
         self.workload = workload
         self.policy = policy
         self.budget = budget
+    }
+
+    init(_ workload: Workload, _ tool: NativeTool) {
+        self.init(workload, nil, 0)
+        self.tool = tool
     }
 
     public var isAdaptive: Bool { policy == .targetStacks || policy == .targetCounters }
@@ -82,6 +89,10 @@ public enum Stage: String, Sendable, CaseIterable {
     case sustained
     /// Two short blocks to try out the tools, on seeds that no experiment uses.
     case trial
+    /// The comparison with Apple's profilers, docs/research/native-tools-plan.md.
+    case native
+    /// One short recording with each of them.
+    case nativeTrial = "native-trial"
 
     public var seeds: ClosedRange<Int> {
         switch self {
@@ -92,6 +103,8 @@ public enum Stage: String, Sendable, CaseIterable {
         case .first, .second: 1001...1010
         case .sustained: 7001...7001
         case .trial: 9101...9102
+        case .native: 1101...1105
+        case .nativeTrial: 9201...9201
         }
     }
 
@@ -113,19 +126,38 @@ public enum Stage: String, Sendable, CaseIterable {
         case .second: return each(visible, [.fixedSegments, .targetCounters], [25, 100])
         case .sustained: return [Condition(.s4, .targetCounters, middle)]
         case .trial: return each([.s1, .s4], [.fixedSegments, .targetCounters], [middle]) + [Condition(.s3, nil, 0)]
+        case .native: return NativeTool.allCases.map { Condition(.s4, $0) }
+            + [Condition(.s4, .fixedSegments, 1000), Condition(.s4, .targetCounters, middle), Condition(.s4, nil, 0)]
+        case .nativeTrial: return NativeTool.allCases.map { Condition(.s4, $0) }
         }
     }
 
-    /// The measured part, which comes after a warm-up of 10 s.
-    public var measuredSeconds: Int { self == .sustained ? 3600 : 120 }
-    public var repeatsDisturbedRuns: Bool { self != .sustained }
+    /// Before the measured part. Apple's tools need time to start.
+    public var warmUp: Int { self == .native ? 20 : 10 }
+    public var measuredSeconds: Int {
+        switch self {
+        case .sustained: 3600
+        case .nativeTrial: 15
+        default: 120
+        }
+    }
+    /// After the measured part, so that the workload's log reaches past its end.
+    public var tail: Int {
+        switch self {
+        case .native: 10
+        case .nativeTrial: 5
+        default: 0
+        }
+    }
+    public var repeatsDisturbedRuns: Bool { self != .sustained && self != .nativeTrial }
 
     /// Random order within each block, the same every time, so that a stopped session can go on.
     public var runs: [PlannedRun] {
         var random = SplitMix64(state: 20261222)
         return seeds.enumerated().flatMap { index, seed in
             conditions.shuffled(using: &random).enumerated().map { place, condition in
-                let policy = condition.policy.map { "\($0.rawValue)-\(Condition.name(condition.budget))" } ?? "unsampled"
+                let policy = condition.policy.map { "\($0.rawValue)-\(Condition.name(condition.budget))" }
+                    ?? condition.tool?.rawValue ?? "unsampled"
                 let block = index + 1
                 return PlannedRun(
                     id: "\(rawValue)-\(padded(block))-\(padded(place + 1))-\(condition.workload.rawValue)-\(policy)",
