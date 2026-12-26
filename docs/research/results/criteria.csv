@@ -1,0 +1,8 @@
+criterion,result,detail
+"H1: error at least 10% lower on S1 and S4, interval below zero",met,"S1 -29.9% (-32.5 to -22.9), 10 pairs, cost +1.5%; S4 -14.0% (-23.3 to -8.7), 10 pairs, adjusted for a cost difference of -5.9%"
+No serious harm on S2: error at most 10% higher,met,"S2 -15.5% (-17.5 to -12.0), 10 pairs, cost +0.8%"
+No serious harm on S3: error at most 10% higher,met,"S3 +2.5% (-10.4 to +11.8), 10 pairs, cost -5.0%"
+Profiler overhead on S4 at most 2% of one core,met,median 0.102%
+Target slowdown on S3 at most 2%,met,median -0.63% (-1.30 to 0.11)
+Sustained run (L1): memory grows by at most 1 MB,met,"+0.21 MB, one run"
+H3: reading all process counters at 10 Hz costs less than 0.5% of one core,NOT MET,"2.79% for 562 processes, and 0.48% for listing them"

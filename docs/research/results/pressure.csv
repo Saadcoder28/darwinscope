@@ -1,0 +1,26 @@
+workload,policy,budget,runs,runs_with_readings,runs_under_pressure,time_under_pressure_percent,swap_peak_gb
+S1,fixed-segments,100,10,10,0,0.0,4.565368832
+S1,fixed-segments,25,10,10,0,0.0,4.565368832
+S1,fixed-segments,50,10,10,0,0.0,4.649254912
+S1,fixed-window,50,10,10,0,0.0,4.640866304
+S1,target-counters,100,10,10,0,0.0,4.565368832
+S1,target-counters,25,10,10,0,0.0,4.565368832
+S1,target-counters,50,10,10,0,0.0,4.632477696
+S1,target-stacks,50,10,10,0,0.0,4.632477696
+S2,fixed-segments,50,10,10,0,0.0,4.632477696
+S2,fixed-window,50,10,10,0,0.0,4.632477696
+S2,target-counters,50,10,10,0,0.0,4.640866304
+S2,target-stacks,50,10,10,0,0.0,4.640866304
+S3,fixed-segments,50,10,10,0,0.0,4.640866304
+S3,fixed-window,50,10,10,0,0.0,4.649254912
+S3,target-counters,50,10,10,0,0.0,4.632477696
+S3,target-stacks,50,10,10,0,0.0,4.649254912
+S3,not sampled,0,10,10,0,0.0,4.640866304
+S4,fixed-segments,100,10,10,0,0.0,4.565368832
+S4,fixed-segments,25,10,10,0,0.0,4.565368832
+S4,fixed-segments,50,10,10,0,0.0,4.649254912
+S4,fixed-window,50,10,10,0,0.0,4.632477696
+S4,target-counters,100,10,10,0,0.0,4.565368832
+S4,target-counters,25,10,10,0,0.0,4.565368832
+S4,target-counters,50,10,10,0,0.0,4.632477696
+S4,target-stacks,50,10,10,0,0.0,4.640866304
