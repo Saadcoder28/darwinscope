@@ -35,6 +35,8 @@ import Testing
 
     private func movePointer(_ type: NSEvent.EventType) throws {
         host.updateTrackingAreas()
+        // Without an area nothing would receive the event, and the test would blame the view.
+        try #require(!host.trackingAreas.isEmpty)
         for area in host.trackingAreas {
             let event = try #require(NSEvent.enterExitEvent(
                 with: type, location: CGPoint(x: 820, y: 534), modifierFlags: [],
@@ -57,7 +59,8 @@ import Testing
         // All cores busy is more severe, so without the hold it would take the first row.
         try receive { $0.first?.kind == .cpuSaturation }
         #expect(waitUntil { exposedElements(in: host).contains { $0.name.hasPrefix("1 new.") } })
-        #expect(button == before)
+        // Failed twice for a reason not yet known, so say where the rows ended up.
+        #expect(button == before, "Exposed: \(exposedElements(in: host).map { "\($0.name.prefix(40)) \($0.frame)" })")
         try movePointer(.mouseExited)
         #expect(waitUntil { button != nil && button != before })
     }
