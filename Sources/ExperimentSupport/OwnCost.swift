@@ -15,9 +15,11 @@ public enum OwnCost {
         case dscopeProfile = "dscope-profile"
         /// The window in front, on the screen that the app opens with.
         case appVisible = "app-visible"
+        /// The same with the process table, which has the most to draw.
+        case appProcesses = "app-processes"
         case appHidden = "app-hidden"
 
-        var isApp: Bool { self == .appVisible || self == .appHidden }
+        var isApp: Bool { self == .appVisible || self == .appProcesses || self == .appHidden }
 
         /// - Parameter scratch: a directory for what the program saves. It holds process names, so
         ///   it is removed after the run.
@@ -30,6 +32,7 @@ public enum OwnCost {
             case .dscopeSaving: ["--interval", "1000", "--save", path("history.sqlite")]
             case .dscopeProfile: ["profile", "--seconds", "3600", "AlgorithmWorkload", "9301"]
             case .appVisible, .appHidden: ["--history-folder", path("history")]
+            case .appProcesses: ["--history-folder", path("history"), "--screen", "processes"]
             }
         }
     }
@@ -119,20 +122,23 @@ public enum OwnCost {
         }
     }
 
-    /// Whether memory use keeps growing, judged after the first quarter, in which caches fill.
+    /// Whether memory use keeps growing once caches, charts and other buffers are full.
     public struct Growth: Sendable, Hashable, Codable {
-        /// Medians of the second and the last quarter.
+        /// How long that takes. The app keeps an hour of readings in memory at one per second.
+        public static let settlingSeconds = 75 * 60
+        /// Medians of the first and the last third of the time after that.
         public var early: Double
         public var late: Double
         /// Fixed before the first long run: more than 1 MiB and more than 2%.
         public var isGrowing: Bool { late - early > max(1_048_576, 0.02 * early) }
 
-        /// Nil with too few values to tell.
-        public init?(_ values: [Double]) {
-            let quarter = values.count / 4
-            guard quarter > 0 else { return nil }
-            early = median(values[quarter..<(2 * quarter)])
-            late = median(values.suffix(quarter))
+        /// - Parameter settling: the number of values to leave out at the start.
+        /// - Returns: nil with too few values to tell.
+        public init?(_ values: [Double], settling: Int) {
+            let settled = values.dropFirst(settling), third = settled.count / 3
+            guard third > 0 else { return nil }
+            early = median(settled.prefix(third))
+            late = median(settled.suffix(third))
         }
     }
 

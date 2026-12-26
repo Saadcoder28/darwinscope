@@ -27,7 +27,7 @@ usage:
       Mac's owner first and leave the display on.
   ExperimentRunner soak <data directory> --seconds <n> [--app <executable>] [--no-wait]
       One long run of dscope, saving history, and the app side by side, to see whether their
-      memory use grows. A reading every 10 s. Below 3600 s, or with --no-wait, it is a trial.
+      memory use grows. A reading every 10 s. Below 3 hours, or with --no-wait, it is a trial.
 
 stages: \(Stage.allCases.map(\.rawValue).joined(separator: ", "))
 """
@@ -211,7 +211,7 @@ func runOwnCost(_ options: Options) throws {
 
 func runSoak(_ options: Options) throws {
     guard options.positional.count == 2, let seconds = options.seconds, seconds >= 40 else { fail(usage) }
-    let isTrial = seconds < 3600 || !options.waits, machine = machineDescription()
+    let isTrial = seconds < 3 * 3600 || !options.waits, machine = machineDescription()
     if !isTrial { requireCommittedRelease(machine) }
     let (directory, time) = try startSession(isTrial ? "soak-trial" : "soak", in: options.positional[1], machine)
     try awake(withDisplay: options.app != nil) {
@@ -235,8 +235,10 @@ func runSoak(_ options: Options) throws {
             try files[index].write(contentsOf: encoder.encode(reading) + [UInt8(ascii: "\n")])
         }
         for (condition, values) in zip(conditions, footprints) {
-            guard let growth = OwnCost.Growth(values) else { continue }
-            print("\(condition.rawValue): \(megabytes(growth.early)) in the second quarter, \(megabytes(growth.late)) in the last, \(growth.isGrowing ? "GROWING" : "not growing")")
+            // A trial is too short to settle, so it only shows that the arithmetic works.
+            let settling = isTrial ? values.count / 4 : OwnCost.Growth.settlingSeconds / 10
+            guard let growth = OwnCost.Growth(values, settling: settling) else { continue }
+            print("\(condition.rawValue): \(megabytes(growth.early)) early, \(megabytes(growth.late)) late, \(growth.isGrowing ? "GROWING" : "not growing")")
         }
     }
 }

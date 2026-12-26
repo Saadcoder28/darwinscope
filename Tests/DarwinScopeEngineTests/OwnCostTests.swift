@@ -27,14 +27,14 @@ import Testing
 
     @Test func growthIgnoresTheStartAndSmallChanges() throws {
         let mb = 1_048_576.0
-        func growth(_ value: (Double) -> Double) throws -> OwnCost.Growth { try #require(OwnCost.Growth((0..<400).map { value(Double($0)) })) }
-        // Fills up in the first quarter, then stays.
+        func growth(_ value: (Double) -> Double) throws -> OwnCost.Growth { try #require(OwnCost.Growth((0..<400).map { value(Double($0)) }, settling: 100)) }
+        // Fills up at first, then stays.
         #expect(try !growth { min(20 + $0, 100) * mb }.isGrowing)
         #expect(try !growth { (100 + sin($0)) * mb }.isGrowing)
         #expect(try growth { (100 + $0 / 50) * mb }.isGrowing)
         // More than 2%, but less than 1 MiB.
         #expect(try !growth { (5 + $0 / 1000) * mb }.isGrowing)
-        #expect(OwnCost.Growth([1, 2, 3]) == nil)
+        #expect(OwnCost.Growth([1, 2, 3], settling: 1) == nil)
     }
 }
 

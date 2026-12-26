@@ -40,12 +40,12 @@ This is not part of the methodology and tests no hypothesis. It measures `dscope
 ```sh
 App/Scripts/bundle.sh
 APP=App/.build/DarwinScope.app/Contents/MacOS/DarwinScope
-.build/release/ExperimentRunner own-cost <data> --app $APP               # 21 runs, about 65 minutes
+.build/release/ExperimentRunner own-cost <data> --app $APP               # 24 runs, about 75 minutes
 .build/release/ExperimentRunner soak <data> --app $APP --seconds 14400   # one run of 4 hours
 ```
 
-- **Conditions of `own-cost`:** `dscope` every 1 s, 250 ms and 100 ms, every 1 s while saving history, and `dscope profile` on workload S4 with adaptive sampling; the app with its window in front, and hidden. Three rounds in changing order. Each run waits for a quiet Mac, then 30 s to start up, then 120 s with a reading every 5 s.
-- **`soak`** runs `dscope`, saving history, and the app side by side, with a reading every 10 s. Memory use counts as growing if its median in the last quarter exceeds that of the second quarter by more than 1 MiB and more than 2%. The first quarter does not count, because caches and charts still fill.
+- **Conditions of `own-cost`:** `dscope` every 1 s, 250 ms and 100 ms, every 1 s while saving history, and `dscope profile` on workload S4 with adaptive sampling; the app with its window in front, the same with its process table (`--screen processes`), and hidden. Three rounds in changing order. Each run waits for a quiet Mac, then 30 s to start up, then 120 s with a reading every 5 s.
+- **`soak`** runs `dscope`, saving history, and the app side by side, with a reading every 10 s. The first 75 minutes do not count, because the app keeps an hour of readings in memory. Of the time after that, memory use counts as growing if its median in the last third exceeds that in the first third by more than 1 MiB and more than 2%. Saved history grows on disk for a day, which is expected.
 - **With `--app`, a window opens and the display stays on**, because macOS does not draw a window that nobody can see. Ask the Mac's owner first. Keep the Mac unlocked and leave the window alone. Without `--app`, only `dscope` is measured, and the display may turn off.
 - **Not included:** what macOS does in other processes, above all drawing windows (WindowServer), and what stack sampling costs the sampled program. Energy is the kernel's estimate for the process.
 - Both programs save to a temporary folder that is removed after each run. The data has counters and no process names.
