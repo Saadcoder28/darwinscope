@@ -139,7 +139,7 @@ Code: [`sim/expected_outcome.py`](sim/expected_outcome.py). Raw output: [`sim/re
 
 ## 7. Secondary experiment: process counters
 
-**Correction, 2026-12-22.** The estimate below is probably too low. In a 20-second trial, reading 422 processes 10 times a second took 3.6% of one core, about 8.5 µs per process. The estimate came from reading one process repeatedly, which may keep its data in the processor's caches. The planned measurement (H3) will settle it.
+**Correction, 2026-12-22.** The estimate below is probably too low. In a 20-second trial, reading 422 processes 10 times a second took 3.6% of one core, about 8.5 µs per process. The estimate came from reading one process repeatedly, which may keep its data in the processor's caches. The [evaluation](evaluation-report.md#8-process-counters) later measured 2.79% of one core for 562 processes.
 
 The first estimate was that reading every readable process is already cheap. On the development Mac (Apple M6, macOS 27.2.1, one run, normal use), listing 704 processes took 64 µs and `proc_pid_rusage` had a median of 0.29 µs. For 518 readable processes that is roughly 0.2 ms per sweep:
 
