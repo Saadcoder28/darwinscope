@@ -150,7 +150,7 @@ The times are estimates. The trial also shows how large a trace is. The runner d
 
 - **The costs are not alike.** Part of Apple's work happens in the kernel and in system services, so the CPU time of `xctrace` is a lower limit. System load includes everything, but it is noisy. DarwinScope's figure covers its profiling thread.
 - **Time Profiler samples on a regular timer.** Apple says that this can favor work that repeats at the same pace. S4 works in blocks of about 5 ms in random order, so other programs could show more of this effect.
-- **Recording times are aligned only roughly**, to when the notification arrives. Over 120 s, being off by 0.1 s changes little, but phases of a fraction of a second could not be compared.
+- **Recording times are aligned by fitting** them to the program's log, because `xctrace` does not say when its clock starts (section 8). The error without this step is reported as well.
 - **Five runs of one program on one Mac** show large differences only.
 
 ## 7. Data
@@ -164,13 +164,16 @@ The times are estimates. The trial also shows how large a trace is. The runner d
 | --- | --- | --- |
 | 2026-12-26, before any comparison run | CPU Profiler is left out. 20 runs remain instead of 25 | It recorded no samples, because macOS refused it the processor's hardware counters |
 | Same day | After each Time Profiler run, the runner exports the recording and counts its rows. With none, the session stops. With fewer than 90% of one row per millisecond recorded, the run does not count and is repeated once | The runner had marked the empty recording as complete, because it looked only at start and end times. The rule never looks at the shares |
+| Same day | The start of Time Profiler's clock is found by trying every millisecond within 2 s of the notification, and keeping the one at which the samples fit the program's log best. The error with the notification as the start is reported beside it | On the trial's data the clock started 585 ms before the notification. The two halves of that recording, taken separately, gave 586 and 581 ms. The plan had assumed about 0.1 s |
 
 The trial made one 30 s recording with each tool, with the owner's agreement:
 
-- **Time Profiler worked** with the signed copy. The export has 30,235 samples of 1 ms each, all from our test program, and names all five of its timed functions. Nobody compared the shares with the program's log.
+- **Time Profiler worked** with the signed copy. The export has 30,235 samples of 1 ms each, all from our test program, and names all five of its timed functions. Its shares were first compared with the program's log while the analysis script was written, before any comparison data was seen.
 - **CPU Profiler attached but recorded no samples.** `xctrace` ended with status 2 and this message: `Failed to start the recording: configureHardwareCounters: Failed set kpc configuration: Operation not permitted.` The cause is unknown.
 - **Size:** 13 MB for 30 s, so about 65 MB for a run and well below the 10 GB limit.
 - **No password was asked for.** Both recordings started within 2.3 seconds, although developer mode was off (`DevToolsSecurity -status`).
 - **No way around the refusal was tried.** Giving CPU Profiler access could need administrator rights or a changed security setting, and this project avoids both.
 
-Nothing else changed in the design: the seeds, the other conditions, the measured part and the way profiles are compared are as they were before the trial.
+Nothing else changed in the design: the seeds, the other conditions, the measured part and the rest of the comparison are as they were before the trial.
+
+The analysis is done by [`compare_native.py`](analysis/compare_native.py), which was written and tested on invented data and on the trial's recording only.
