@@ -163,6 +163,7 @@ Run `xctrace` Time Profiler and CPU Profiler on S4 only, once Xcode is installed
 - They are a reference, not ground truth.
 - They collect much more than DarwinScope does, so "lower overhead than Instruments" would be misleading.
 - Recording may bring up a permission prompt. Ask the owner first.
+- The [detailed plan](native-tools-plan.md) lists commands, prompts, runs and how the profiles are compared.
 
 ## 10. Threats to validity
 
