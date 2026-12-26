@@ -30,15 +30,15 @@ public struct RootView: View {
         }
     }
 
-    private let model: MonitorModel
-    private let origin: DataOrigin
+    private let exporter: ReportExporter
+    private var model: MonitorModel { exporter.model }
+    private var origin: DataOrigin { exporter.origin }
     private let launchProblem: String?
     @State private var section: Section? = .dashboard
 
-    public init(model: MonitorModel, origin: DataOrigin, launchProblem: String? = nil) {
+    public init(exporter: ReportExporter, launchProblem: String? = nil) {
         self.launchProblem = launchProblem
-        self.model = model
-        self.origin = origin
+        self.exporter = exporter
     }
 
     public var body: some View {
@@ -64,10 +64,11 @@ public struct RootView: View {
             .navigationTitle((section ?? .dashboard).title)
             .toolbar {
                 SamplingControls(model: model)
-                ToolbarItem { ExportMenu(model: model, origin: origin) }
+                ToolbarItem { ExportMenu(exporter: exporter) }
             }
         }
         .frame(minWidth: 900, minHeight: 560)
+        .modifier(ReportSaving(exporter: exporter))
     }
 
     /// Without a detector an empty Diagnostics screen would wrongly suggest that all is well.

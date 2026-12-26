@@ -10,19 +10,19 @@ import SwiftUI
 struct DarwinScopeApp: App {
     @NSApplicationDelegateAdaptor private var delegate: AppDelegate
     @State private var model: MonitorModel
-    private let origin: DataOrigin
+    @State private var exporter: ReportExporter
     private let launchProblem: String?
 
     init() {
         // Invented data, for screenshots and demonstrations that must not show real processes.
         if CommandLine.arguments.contains("--sample-data") {
-            origin = .sample
             launchProblem = nil
-            model = MonitorModel(
+            let model = MonitorModel(
                 source: MockTelemetrySource(), inspectionPolicy: .sampleData, detector: SampleFindingDetector()
             )
+            self.model = model
+            exporter = ReportExporter(model: model, origin: .sample)
         } else {
-            origin = .live
             // No process may be inspected in detail until there are test workloads to allow.
             var saved: SavedHistory?
             var problem: String?
@@ -33,10 +33,12 @@ struct DarwinScopeApp: App {
                 problem = "History is not being saved: \(error)"
             }
             launchProblem = problem
-            model = MonitorModel(
+            let model = MonitorModel(
                 source: LiveTelemetrySource(), inspectionPolicy: .nothing, savedHistory: saved,
                 detector: BottleneckDetector()
             )
+            self.model = model
+            exporter = ReportExporter(model: model, origin: .live)
         }
         // A binary started by `swift run` has no bundle, so it would get no Dock icon or menus.
         NSApplication.shared.setActivationPolicy(.regular)
@@ -53,7 +55,7 @@ struct DarwinScopeApp: App {
 
     var body: some Scene {
         Window("DarwinScope", id: "main") {
-            RootView(model: model, origin: origin, launchProblem: launchProblem)
+            RootView(exporter: exporter, launchProblem: launchProblem)
                 .onAppear {
                     delegate.model = model
                     model.start()
@@ -61,6 +63,7 @@ struct DarwinScopeApp: App {
                 }
         }
         .defaultSize(width: 1180, height: 780)
+        .commands { ExportCommands(exporter: exporter) }
     }
 }
 

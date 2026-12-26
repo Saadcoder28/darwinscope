@@ -30,6 +30,20 @@ import Testing
         #expect(model.findings.isEmpty)
     }
 
+    private func finding(_ id: String, end: Date? = nil) -> Finding {
+        Finding(id: id, kind: .highProcessCPU, severity: .notice, start: .distantPast, end: end, evidence: [])
+    }
+
+    @Test func heldFindingsKeepTheirPlaces() {
+        let held = HeldFindings([finding("a"), finding("b"), finding("old", end: .now)])
+        // "new" appears at the top, "a" ends, and "old" drops off the end of the list.
+        let rows = held.rows(latest: [finding("new"), finding("b"), finding("a", end: .now)])
+        #expect(rows.ongoing.map(\.id) == ["a", "b"])
+        #expect(rows.ended.map(\.id) == ["old"])
+        #expect(rows.ongoing.first?.isOngoing == false)
+        #expect(rows.newCount == 1)
+    }
+
     private func lines(_ metric: Finding.Evidence.Metric, _ observed: Double, peak: Double, limit: Double, ended: Bool) -> String {
         Finding(
             id: "a", kind: .highProcessCPU, severity: .notice, start: .distantPast, end: ended ? .distantFuture : nil,

@@ -7,24 +7,45 @@ struct DiagnosticsView: View {
     /// Opens the process list with this finding's process selected.
     let showProcess: (Finding) -> Void
 
+    /// Set while the pointer is over the list, so that a new finding does not move a button away
+    /// from under it.
+    @State private var held: HeldFindings?
+
+    init(model: MonitorModel, held: HeldFindings? = nil, showProcess: @escaping (Finding) -> Void) {
+        self.model = model
+        self.showProcess = showProcess
+        _held = State(initialValue: held)
+    }
+
     var body: some View {
-        let ongoing = model.findings.filter(\.isOngoing)
-        let ended = model.findings.filter { !$0.isOngoing }
+        let rows = (held ?? HeldFindings(model.findings)).rows(latest: model.findings)
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                if ongoing.isEmpty {
+                if rows.ongoing.isEmpty {
                     Label("No findings right now.", systemImage: "checkmark.circle")
                         .foregroundStyle(Theme.ink).padding(.vertical, 8)
                 } else {
-                    section("Now", ongoing)
+                    section("Now", rows.ongoing)
                 }
-                if !ended.isEmpty { section("Ended recently", ended) }
+                if !rows.ended.isEmpty { section("Ended recently", rows.ended) }
                 Text("A finding is a measurement that crossed a limit, not proof of a fault. Findings take from seconds to several minutes to appear. Short events between readings can be missed.")
                     .font(.caption).foregroundStyle(Theme.secondaryInk)
             }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        // Over the list rather than in it, so that it moves nothing either.
+        .overlay(alignment: .topTrailing) {
+            if rows.newCount > 0 {
+                Text("\(rows.newCount) new. Move the pointer off the list to update it.")
+                    .font(.callout).foregroundStyle(Theme.ink)
+                    .padding(.horizontal, 10).padding(.vertical, 4)
+                    .background(Theme.surface, in: .capsule)
+                    .padding(.horizontal, 16).padding(.vertical, 10)
+                    .allowsHitTesting(false)
+            }
+        }
+        .onHover { held = $0 ? HeldFindings(model.findings) : nil }
         .background(Theme.page)
     }
 
