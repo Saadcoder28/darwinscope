@@ -45,25 +45,20 @@ import Testing
         }
     }
 
-    /// The part of the first row that holds "Show Process", which has no changing numbers.
-    private func button() throws -> Data {
-        host.layoutSubtreeIfNeeded()
-        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
-        let area = CGRect(x: 775, y: host.isFlipped ? 52 : 520, width: 100, height: 28)
-        let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: area))
-        host.cacheDisplay(in: area, to: bitmap)
-        return try #require(bitmap.representation(using: .png, properties: [:]))
+    private var button: CGRect? {
+        exposedElements(in: host).first { $0.name.hasPrefix("Show Process swift-frontend, PID") }?.frame
     }
 
     @Test mutating func aNewFindingMovesNoButtonUnderThePointer() throws {
         try receive { $0.count == 1 && $0[0].kind == .highProcessCPU }
-        _ = try button()
+        #expect(waitUntil { button != nil })
         try movePointer(.mouseEntered)
-        let before = try button()
-        // All cores busy is more severe and has no button, so it would take the first row.
+        let before = try #require(button)
+        // All cores busy is more severe, so without the hold it would take the first row.
         try receive { $0.first?.kind == .cpuSaturation }
-        #expect(try button() == before)
+        #expect(waitUntil { exposedElements(in: host).contains { $0.name.hasPrefix("1 new.") } })
+        #expect(button == before)
         try movePointer(.mouseExited)
-        #expect(try button() != before)
+        #expect(waitUntil { button != nil && button != before })
     }
 }

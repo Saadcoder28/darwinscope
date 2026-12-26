@@ -19,20 +19,9 @@ import Testing
         let window = NSWindow(contentViewController: controller)
         window.isReleasedWhenClosed = false
         window.setContentSize(CGSize(width: 1100, height: 700))
-        RunLoop.main.run(until: Date().addingTimeInterval(1))
-        let names = (window.toolbar?.items ?? []).compactMap(\.view).flatMap { names(of: $0) }
-        for name in ["Sampling interval", "Resume", "Export"] { #expect(names.contains(name)) }
-    }
-
-    private func names(of element: Any) -> [String] {
-        let object = element as AnyObject
-        func read(_ property: String) -> Any? {
-            let selector = NSSelectorFromString(property)
-            return object.responds(to: selector) ? object.perform(selector)?.takeUnretainedValue() : nil
-        }
-        let own = ["accessibilityLabel", "accessibilityTitle"].compactMap { property in
-            read(property).flatMap { ($0 as? NSAttributedString)?.string ?? $0 as? String }
-        }
-        return own + ((read("accessibilityChildren") as? [Any]) ?? []).flatMap { names(of: $0) }
+        #expect(waitUntil {
+            let names = (window.toolbar?.items ?? []).compactMap(\.view).flatMap { exposedElements(in: $0) }.map(\.name)
+            return Set(["Sampling interval", "Resume", "Export"]).isSubset(of: names)
+        })
     }
 }
