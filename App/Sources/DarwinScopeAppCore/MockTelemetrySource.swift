@@ -147,8 +147,30 @@ struct MockGenerator {
             overhead: CollectionOverhead(
                 wallNanoseconds: 2_400_000, cpuNanoseconds: 1_800_000 + random.next() % 400_000
             ),
-            issues: []
+            issues: [],
+            network: network(step: step)
         )
+    }
+
+    /// Uses no random numbers, so that the rest of the sample data stays as it was.
+    private func network(step: UInt64) -> NetworkSample {
+        func traffic(_ mean: Double, phase: Double) -> NetworkInterface.Traffic {
+            let rate = mean * (1 + 0.8 * sin(Double(step) / 7 + phase))
+            let bytes = mean * Double(step) * Double(intervalNanoseconds) / 1e9
+            return .init(
+                bytes: 1_000_000 + UInt64(bytes), packets: 1000 + UInt64(bytes / 900),
+                bytesPerSecond: step == 0 ? nil : rate, packetsPerSecond: step == 0 ? nil : rate / 900
+            )
+        }
+        let idle = NetworkInterface.Traffic(
+            bytes: 0, packets: 0, bytesPerSecond: step == 0 ? nil : 0, packetsPerSecond: step == 0 ? nil : 0
+        )
+        return NetworkSample(interfaces: [
+            NetworkInterface(name: "lo0", kind: .loopback, received: traffic(40_000, phase: 0), sent: traffic(40_000, phase: 0)),
+            NetworkInterface(name: "en0", kind: .adapter, received: traffic(1_800_000, phase: 0), sent: traffic(120_000, phase: 2)),
+            NetworkInterface(name: "en1", kind: .adapter, received: idle, sent: idle),
+            NetworkInterface(name: "utun0", kind: .virtual, received: traffic(9_000, phase: 1), sent: traffic(4_000, phase: 3)),
+        ])
     }
 
     private mutating func sample(

@@ -14,6 +14,8 @@ struct TimeSeriesChart: View {
     var isCompact = false
     /// For series longer than a day, where a time alone is ambiguous.
     var showsDates = false
+    /// Each point costs time to redraw. Extremes stay whatever the limit is.
+    var drawnPoints = Self.maximumDrawnPoints
     /// Extra tooltip text for the point with this id.
     var detail: (Int) -> String? = { _ in nil }
 
@@ -32,7 +34,7 @@ struct TimeSeriesChart: View {
     }
 
     private var chart: some View {
-        let drawn = Downsampling.minMax(points, limit: Self.maximumDrawnPoints)
+        let drawn = Downsampling.minMax(points, limit: drawnPoints)
         let sizes = Dictionary(grouping: drawn, by: \.segment).mapValues(\.count)
         let hovered = hoverDate.flatMap { points.nearest(to: $0) }
         return Chart {

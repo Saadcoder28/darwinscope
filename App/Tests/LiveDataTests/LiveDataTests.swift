@@ -26,6 +26,10 @@ import Testing
         #expect(loads.allSatisfy { (0...1).contains($0) })
         let memory = try #require(points.last?.memoryUsedBytes)
         #expect(memory > 0 && memory <= model.host.physicalMemoryBytes)
+        let network = points.map(\.receivedBytesPerSecond)
+        let firstHasTraffic = network[0] != nil
+        #expect(!firstHasTraffic, "A rate needs two readings")
+        #expect(network.dropFirst().allSatisfy { ($0 ?? -1) >= 0 })
         let segments = Set(points.map(\.segment)).count
         #expect(segments == 1)
 

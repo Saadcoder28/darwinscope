@@ -95,6 +95,9 @@ the person includes them. Values that were not measured are missing from the JSO
 invented. `TimeSeriesChart` is the shared chart: one series, a crosshair on hover, gaps where
 nothing was measured.
 
+The dashboard shows network traffic for the whole Mac: received and sent over all adapters, and the
+interfaces that have carried anything. macOS offers no supported way to read it per process.
+
 The History screen shows this session's readings from memory, as charts or as a table. It can
 also show averages for the last day, week or 30 days, which are saved on disk.
 

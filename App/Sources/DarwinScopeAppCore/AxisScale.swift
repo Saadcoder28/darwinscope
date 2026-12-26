@@ -1,4 +1,14 @@
 public enum AxisScale {
+    /// 1, 2, 4, 8, 10, 20… thousand bytes per second, so that a quarter is a round number too.
+    public static func traffic(upTo value: Double) -> ClosedRange<Double> {
+        var decade = 1000.0
+        while decade < 1e15 {
+            for step in [1.0, 2, 4, 8] where step * decade >= value { return 0...(step * decade) }
+            decade *= 10
+        }
+        return 0...max(value.isFinite ? value : decade, decade)
+    }
+
     /// Smallest power of two at or above the value, so that quarters of it are round sizes.
     public static func bytes(upTo value: Double) -> ClosedRange<Double> {
         var top = 1_048_576.0

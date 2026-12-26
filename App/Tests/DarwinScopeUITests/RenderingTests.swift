@@ -55,6 +55,25 @@ import Testing
         try render(DashboardView(model: model(snapshots: 200)), name: "dashboard", appearance: appearance)
     }
 
+    /// Tall enough to show what a window has to scroll to.
+    @Test(arguments: Appearance.allCases) func wholeDashboard(appearance: Appearance) throws {
+        try render(
+            DashboardView(model: model(snapshots: 200)), name: "dashboard-whole", appearance: appearance,
+            size: CGSize(width: 730, height: 1200)
+        )
+    }
+
+    @Test func interfacesKeepTheirPlaces() {
+        func interface(_ name: String, total: UInt64, rate: Double) -> NetworkInterface {
+            let traffic = NetworkInterface.Traffic(bytes: total, packets: 1, bytesPerSecond: rate, packetsPerSecond: 1)
+            return NetworkInterface(name: name, kind: .adapter, received: traffic, sent: traffic)
+        }
+        let network = NetworkSample(interfaces: [
+            interface("en5", total: 0, rate: 0), interface("en1", total: 10, rate: 900), interface("en0", total: 500, rate: 1),
+        ])
+        #expect(NetworkInterfacesView.rows(network).map(\.name) == ["en0", "en1"])
+    }
+
     @Test func dashboardBeforeAnyData() throws {
         try render(DashboardView(model: model(snapshots: 0)), name: "dashboard-empty", appearance: .light)
     }
