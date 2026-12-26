@@ -3,7 +3,7 @@ import Darwin
 import Foundation
 import MachO
 
-/// The only programs whose stacks can be sampled. All are built in this repository.
+/// The test programs for stack sampling that are built in this repository.
 public enum TestProgram: String, Sendable, CaseIterable {
     case syntheticWorkload = "SyntheticWorkload"
     case phaseWorkload = "PhaseWorkload"
@@ -36,10 +36,10 @@ public struct StackSample: Sendable, Hashable {
     public var suspendedNanoseconds: UInt64
 }
 
-/// A test program launched by the profiler, whose call stacks can be read.
+/// A program launched by the profiler, whose call stacks can be read.
 ///
-/// There is no way to make one for a process that is already running. The program has to hand
-/// over its own task port, and the port must belong to the process launched here.
+/// There is no way to make one for a process that is already running. The program has to be built to
+/// hand over its own task port, with `ds_hand_over_task` from CDarwinShim, and the port must belong to the process launched here.
 /// Not Sendable: one owner takes the samples. The program is killed when the target is released.
 public final class StackTarget {
     public static let maximumFrames = 128
@@ -52,10 +52,15 @@ public final class StackTarget {
     private let frames = UnsafeMutableBufferPointer<UInt64>.allocate(capacity: StackTarget.maximumFrames)
 
     /// - Parameter directory: where the test programs were built.
-    public init(
+    public convenience init(
         launching program: TestProgram, arguments: [String] = [], in directory: URL, timeout: Duration = .seconds(5)
     ) throws(StackSamplingError) {
-        executable = directory.appending(path: program.rawValue)
+        try self.init(launching: directory.appending(path: program.rawValue), arguments: arguments, timeout: timeout)
+    }
+
+    /// Starts the program with an empty environment, and ends it if it hands nothing over in time.
+    public init(launching executable: URL, arguments: [String] = [], timeout: Duration = .seconds(5)) throws(StackSamplingError) {
+        self.executable = executable
         let path = executable.path(percentEncoded: false)
         var descriptors: [Int32] = [-1, -1]
         guard pipe(&descriptors) == 0 else { throw .launchFailed(errno: errno) }
