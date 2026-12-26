@@ -65,6 +65,7 @@ struct DarwinScopeApp: App {
             RootView(exporter: exporter, launchProblem: launchProblem, profile: profile)
                 .onAppear {
                     delegate.model = model
+                    delegate.profile = profile
                     model.start()
                     NSApplication.shared.activate()
                 }
@@ -74,16 +75,24 @@ struct DarwinScopeApp: App {
     }
 }
 
-/// Holds up quitting for the moment it takes to save the readings still in memory.
+/// Holds up quitting for the moment it takes to save the readings still in memory, and to end a
+/// profile. Quitting in the middle of a sample could leave the test program paused for good.
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     var model: MonitorModel?
+    var profile: ProfileModel?
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard let model, let saved = model.savedHistory else { return .terminateNow }
-        model.pause()
+        let isProfiling = profile?.status == .running
+        let saved = model?.savedHistory
+        guard isProfiling || saved != nil else { return .terminateNow }
+        profile?.stop()
+        model?.pause()
         Task {
-            await saved.close()
+            // The profiler looks for the end between short stretches of sampling and tells nobody
+            // when it is done, so this leaves it ample time.
+            if isProfiling { try? await Task.sleep(for: .milliseconds(500)) }
+            await saved?.close()
             sender.reply(toApplicationShouldTerminate: true)
         }
         return .terminateLater

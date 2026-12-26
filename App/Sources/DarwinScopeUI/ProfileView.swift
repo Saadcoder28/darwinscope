@@ -46,9 +46,9 @@ struct ProfileView: View {
                 .disabled(isRunning)
                 Spacer()
                 if isRunning {
-                    Button("Stop", systemImage: "stop.fill") { model.stop() }
+                    Button("Stop", systemImage: "stop.fill") { model.stop() }.fixedSize()
                 } else {
-                    Button("Start", systemImage: "play.fill") { model.run() }.buttonStyle(.borderedProminent)
+                    Button("Start", systemImage: "play.fill") { model.run() }.buttonStyle(.borderedProminent).fixedSize()
                 }
             }
             Text(model.target.summary).font(.callout).foregroundStyle(Theme.secondaryInk)
@@ -78,15 +78,14 @@ struct ProfileView: View {
             StatTile(label: "Samples", value: report.sampleCount.formatted(), note: "in \(seconds(report))")
             StatTile(
                 label: "Sampling rate", value: model.rates.last.map { Self.rate($0.y) } ?? Format.unavailable,
-                note: report.method == .adaptive ? "adapts to the program" : "fixed"
+                note: report.method == .adaptive ? "adaptive" : "fixed"
             )
-            StatTile(label: "Changes seen", value: report.changeCount.formatted(), note: "in what the program does")
+            StatTile(label: "Changes seen", value: report.changeCount.formatted(), note: "in the program")
             StatTile(label: "Program CPU", value: Format.percent(report.programCores), note: "of one core")
             StatTile(
                 label: "Profiler's cost", value: Format.percent(report.profilerShare, digits: 3),
-                note: "of one core, without pauses"
+                note: "of one core"
             )
-            .help("CPU time of the thread that takes the samples. The program also pauses for a moment at each sample, which is not counted here.")
         }
     }
 
@@ -107,14 +106,19 @@ struct ProfileView: View {
             Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 7) {
                 GridRow {
                     Text("Function")
-                    Text("Whole run").gridCellColumns(2)
-                    Text("Since the last change").gridCellColumns(2)
+                    // Not `gridCellColumns(2)`, which leaves part of the card's width unused.
+                    Text("Whole run")
+                    Text("")
+                    Text("Since the last change").fixedSize()
+                    Text("")
                     Text("Samples").gridColumnAlignment(.trailing)
                 }
                 .font(.caption.weight(.medium)).foregroundStyle(Theme.secondaryInk)
                 .accessibilityHidden(true)
                 ForEach(Array(report.functions.prefix(Self.maximumRows).enumerated()), id: \.offset) { row($0.element) }
             }
+            Text("The profiler's cost is the CPU time of its sampling thread. It leaves out the short pause of the program at each sample.")
+                .font(.caption).foregroundStyle(Theme.secondaryInk)
             if report.functions.count > Self.maximumRows {
                 Text("And \(report.functions.count - Self.maximumRows) more with smaller shares")
                     .font(.caption).foregroundStyle(Theme.secondaryInk)
@@ -127,7 +131,7 @@ struct ProfileView: View {
         return GridRow {
             Text(name).lineLimit(1).truncationMode(.middle)
                 .foregroundStyle(function.name == nil ? Theme.secondaryInk : Theme.ink)
-                .frame(maxWidth: 320, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .help(name)
                 .accessibilityLabel(name)
                 .accessibilityValue("\(Format.percent(function.share)) of the whole run, \(Format.percent(function.currentShare)) since the last change, \(function.samples) samples")
@@ -159,7 +163,7 @@ extension SamplingMethod {
     var title: String {
         switch self {
         case .adaptive: "Adaptive"
-        case .fixed(let rate): "Fixed, \(Int(rate)) per second"
+        case .fixed(let rate): "Fixed, \(Int(rate))/s"
         }
     }
 }
