@@ -66,9 +66,16 @@ struct ExportMenu: View {
     let exporter: ReportExporter
 
     var body: some View {
-        Menu("Export", systemImage: "square.and.arrow.up") { ExportItems(exporter: exporter) }
-            // Without this, VoiceOver gets the symbol's own name, "Share".
-            .accessibilityLabel("Export")
+        Menu {
+            ExportItems(exporter: exporter)
+        } label: {
+            Label {
+                Text("Export")
+            } icon: {
+                // The toolbar shows only the symbol, whose own name is "Share".
+                Image(systemName: "square.and.arrow.up").accessibilityLabel("Export")
+            }
+        }
             .help("Save a report of this session. Process names are left out unless you include them.")
             .disabled(exporter.model.history.system.isEmpty)
     }
