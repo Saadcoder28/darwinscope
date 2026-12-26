@@ -112,7 +112,8 @@ struct DashboardView: View {
             TimeSeriesChart(
                 name: name, points: series,
                 yDomain: AxisScale.traffic(upTo: series.map(\.y).max() ?? 0),
-                format: { Format.bytesPerSecond($0) }
+                format: { Format.bytesPerSecond($0) },
+                drawnPoints: 100
             )
             .frame(height: 130)
         }
