@@ -18,11 +18,20 @@ struct DashboardView: View {
                     memoryCard(points)
                 }
                 HStack(alignment: .top, spacing: 14) {
-                    Card(title: "Cores", subtitle: "Share of time busy") {
-                        if let cpu = model.latest?.cpu {
-                            CoreLoadView(cores: cpu.cores, clusters: model.host.clusters)
-                        } else {
-                            Text("Waiting for a second reading").foregroundStyle(Theme.secondaryInk)
+                    trafficCard("Network received", points) { $0.receivedBytesPerSecond }
+                    trafficCard("Network sent", points) { $0.sentBytesPerSecond }
+                }
+                HStack(alignment: .top, spacing: 14) {
+                    VStack(spacing: 14) {
+                        Card(title: "Cores", subtitle: "Share of time busy") {
+                            if let cpu = model.latest?.cpu {
+                                CoreLoadView(cores: cpu.cores, clusters: model.host.clusters)
+                            } else {
+                                Text("Waiting for a second reading").foregroundStyle(Theme.secondaryInk)
+                            }
+                        }
+                        Card(title: "Network interfaces", subtitle: "Received and sent now, largest totals first") {
+                            NetworkInterfacesView(network: model.latest?.network)
                         }
                     }
                     VStack(spacing: 14) {
@@ -95,6 +104,20 @@ struct DashboardView: View {
         }
     }
 
+    private func trafficCard(
+        _ name: String, _ points: [SystemPoint], value: @escaping (SystemPoint) -> Double?
+    ) -> some View {
+        let series = [TimePoint](points, value: value)
+        return Card(title: name, subtitle: "All adapters, without VPN tunnels, last 5 minutes") {
+            TimeSeriesChart(
+                name: name, points: series,
+                yDomain: AxisScale.traffic(upTo: series.map(\.y).max() ?? 0),
+                format: { Format.bytesPerSecond($0) }
+            )
+            .frame(height: 130)
+        }
+    }
+
     private func memoryCard(_ points: [SystemPoint]) -> some View {
         Card(title: "Memory used", subtitle: "App, wired and compressor, last 5 minutes") {
             TimeSeriesChart(
@@ -104,6 +127,62 @@ struct DashboardView: View {
                 format: { Format.bytes(UInt64(max($0, 0))) }
             )
             .frame(height: 180)
+        }
+    }
+}
+
+/// The interfaces that have carried anything. A Mac has many that never do.
+struct NetworkInterfacesView: View {
+    let network: NetworkSample?
+
+    /// By total and not by rate, so that the rows keep their places.
+    static func rows(_ network: NetworkSample) -> [NetworkInterface] {
+        let used = network.interfaces.filter { $0.received.bytes > 0 || $0.sent.bytes > 0 }
+        return Array(used.sorted {
+            let (a, b) = (Double($0.received.bytes) + Double($0.sent.bytes), Double($1.received.bytes) + Double($1.sent.bytes))
+            return a == b ? $0.name < $1.name : a > b
+        }.prefix(6))
+    }
+
+    var body: some View {
+        if let network {
+            VStack(spacing: 6) {
+                ForEach(Self.rows(network)) { interface in
+                    HStack(spacing: 8) {
+                        Text(interface.name).foregroundStyle(Theme.ink)
+                        Text(interface.kind.label).foregroundStyle(Theme.secondaryInk)
+                        Spacer()
+                        rate("arrow.down", interface.received)
+                        rate("arrow.up", interface.sent)
+                    }
+                    .lineLimit(1)
+                    .font(.callout)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("\(interface.name), \(interface.kind.label)")
+                    .accessibilityValue("Received \(Format.bytesPerSecond(interface.received.bytesPerSecond)), sent \(Format.bytesPerSecond(interface.sent.bytesPerSecond))")
+                }
+            }
+        } else {
+            Text("Not available").foregroundStyle(Theme.secondaryInk)
+        }
+    }
+
+    private func rate(_ symbol: String, _ traffic: NetworkInterface.Traffic) -> some View {
+        HStack(spacing: 4) {
+            Image(systemName: symbol).font(.caption).foregroundStyle(Theme.secondaryInk)
+            Spacer(minLength: 0)
+            Text(Format.bytesPerSecond(traffic.bytesPerSecond)).monospacedDigit().foregroundStyle(Theme.ink)
+        }
+        .frame(width: 92)
+    }
+}
+
+extension NetworkInterface.Kind {
+    var label: String {
+        switch self {
+        case .adapter: "Adapter"
+        case .loopback: "Loopback"
+        case .virtual: "Virtual"
         }
     }
 }

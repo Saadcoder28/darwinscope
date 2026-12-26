@@ -15,6 +15,9 @@ public struct SystemPoint: Sendable, Hashable, Identifiable {
     public var memoryUsedBytes: UInt64?
     public var swapUsedBytes: UInt64?
     public var pressure: MemoryPressure?
+    /// Over all adapters, see `NetworkSample`.
+    public var receivedBytesPerSecond: Double?
+    public var sentBytesPerSecond: Double?
     /// Collector CPU time divided by the interval: 0.01 is 1% of one core.
     public var overheadFraction: Double?
 
@@ -30,6 +33,8 @@ public struct SystemPoint: Sendable, Hashable, Identifiable {
         memoryUsedBytes = snapshot.memory?.usedBytes
         swapUsedBytes = snapshot.memory?.swapUsedBytes
         pressure = snapshot.memory?.pressure
+        receivedBytesPerSecond = snapshot.network?.receivedBytesPerSecond
+        sentBytesPerSecond = snapshot.network?.sentBytesPerSecond
         if let interval = snapshot.intervalNanoseconds, interval > 0 {
             overheadFraction = Double(snapshot.overhead.cpuNanoseconds) / Double(interval)
         }

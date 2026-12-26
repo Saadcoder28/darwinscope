@@ -37,6 +37,8 @@ public struct SessionReport: Sendable, Codable, Hashable {
         public var memoryUsedBytes: UInt64?
         public var swapUsedBytes: UInt64?
         public var pressure: MemoryPressure?
+        public var receivedBytesPerSecond: Double?
+        public var sentBytesPerSecond: Double?
         public var overheadFraction: Double?
     }
 
@@ -60,6 +62,9 @@ public struct SessionReport: Sendable, Codable, Hashable {
     public var cpuBusy: Statistics?
     public var memoryUsedBytes: Statistics?
     public var swapUsedBytes: Statistics?
+    /// Network traffic over all adapters.
+    public var receivedBytesPerSecond: Statistics?
+    public var sentBytesPerSecond: Statistics?
     /// Share of one core spent collecting. Drawing the app is not included.
     public var overheadFraction: Statistics?
     /// Nil when they were left out, because their names are personal data.
@@ -93,6 +98,8 @@ public struct SessionReport: Sendable, Codable, Hashable {
             row("CPU, share of all cores", cpuBusy) { Format.percent($0) },
             row("Memory used", memoryUsedBytes, Self.bytes),
             row("Swap used", swapUsedBytes, Self.bytes),
+            row("Network received", receivedBytesPerSecond) { Format.bytesPerSecond($0) },
+            row("Network sent", sentBytesPerSecond) { Format.bytesPerSecond($0) },
             row("Collection cost, share of one core", overheadFraction) { Format.percent($0, digits: 2) },
         ]
         if let processes {
@@ -153,12 +160,16 @@ extension MonitorModel {
             cpuBusy: .init(points.compactMap(\.cpuBusy)),
             memoryUsedBytes: .init(points.compactMap { $0.memoryUsedBytes.map { Double($0) } }),
             swapUsedBytes: .init(points.compactMap { $0.swapUsedBytes.map { Double($0) } }),
+            receivedBytesPerSecond: .init(points.compactMap(\.receivedBytesPerSecond)),
+            sentBytesPerSecond: .init(points.compactMap(\.sentBytesPerSecond)),
             overheadFraction: .init(points.compactMap(\.overheadFraction)),
             processes: processes,
             readings: points.map {
                 SessionReport.Reading(
                     date: $0.date, segment: $0.segment, cpuBusy: $0.cpuBusy, memoryUsedBytes: $0.memoryUsedBytes,
-                    swapUsedBytes: $0.swapUsedBytes, pressure: $0.pressure, overheadFraction: $0.overheadFraction
+                    swapUsedBytes: $0.swapUsedBytes, pressure: $0.pressure,
+                    receivedBytesPerSecond: $0.receivedBytesPerSecond, sentBytesPerSecond: $0.sentBytesPerSecond,
+                    overheadFraction: $0.overheadFraction
                 )
             }
         )
