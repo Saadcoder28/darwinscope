@@ -13,6 +13,7 @@ struct Sampler {
 
     private let host: HostInfo
     private var cpuCollector: CPUCollector
+    private var networkCollector = NetworkCollector()
     private var processCollector = ProcessCollector()
     private var sequence: UInt64 = 0
     private var previousUptime: UInt64?
@@ -46,6 +47,7 @@ struct Sampler {
         if memory.isDue(at: uptime) {
             memory.store(attempt(.memory) { try MemoryCollector.collect(host: host) }, at: uptime)
         }
+        let network = attempt(.network) { try networkCollector.collect() }
         let processes = attempt(.processes) { try processCollector.collect() }
 
         defer {
@@ -66,7 +68,8 @@ struct Sampler {
                 wallNanoseconds: Clock.uptimeNanoseconds() - uptime,
                 cpuNanoseconds: Clock.threadCPUNanoseconds() - cpuStart
             ),
-            issues: issues
+            issues: issues,
+            network: network
         )
     }
 }

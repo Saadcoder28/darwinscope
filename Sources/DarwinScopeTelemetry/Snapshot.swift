@@ -19,6 +19,8 @@ public struct TelemetrySnapshot: Sendable, Hashable, Codable, Identifiable {
     /// Nil when collection failed. The kernel limits how often it gives fresh answers, so this
     /// is refreshed at most about once a second and repeats in between.
     public var memory: MemorySample?
+    /// Nil when collection failed, and in snapshots from before this was collected.
+    public var network: NetworkSample?
     public var processes: [ProcessSample]
     /// Processes that appeared since the previous snapshot; empty on the first.
     public var started: [ProcessIdentity]
@@ -44,7 +46,8 @@ public struct TelemetrySnapshot: Sendable, Hashable, Codable, Identifiable {
         started: [ProcessIdentity],
         exited: [ProcessIdentity],
         overhead: CollectionOverhead,
-        issues: [CollectionIssue]
+        issues: [CollectionIssue],
+        network: NetworkSample? = nil
     ) {
         self.sequence = sequence
         self.date = date
@@ -52,6 +55,7 @@ public struct TelemetrySnapshot: Sendable, Hashable, Codable, Identifiable {
         self.intervalNanoseconds = intervalNanoseconds
         self.cpu = cpu
         self.memory = memory
+        self.network = network
         self.processes = processes
         self.started = started
         self.exited = exited
@@ -73,7 +77,7 @@ public struct CollectionOverhead: Sendable, Hashable, Codable {
 
 public struct CollectionIssue: Sendable, Hashable, Codable {
     public enum Subsystem: String, Sendable, Hashable, Codable, CaseIterable {
-        case cpu, memory, processes
+        case cpu, memory, network, processes
     }
 
     public var subsystem: Subsystem
