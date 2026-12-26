@@ -6,7 +6,7 @@ A native system profiler and performance observability engine for macOS on Apple
 
 DarwinScope reads CPU, memory and process data directly from the Darwin kernel, without root access or third-party dependencies. It treats measurement quality as a feature: it reports what each snapshot cost to collect, shows gaps as gaps, and never presents a refused reading as zero.
 
-> **Status: early development.** The command-line tool and the app both show live data from the Mac they run on. The engine can also read raw call stacks from this repository's own test programs. The tools for evaluating adaptive sampling are ready, but no evaluation run has been made. Measurements so far, such as the cost of a stack sample, come from single runs that are not controlled benchmarks.
+> **Status: early development.** The command-line tool and the app both show live data from the Mac they run on. The engine can also read raw call stacks from this repository's own test programs. Adaptive sampling has been [evaluated in 250 controlled runs](docs/research/evaluation-report.md) on one Mac. Other measurements, such as the cost of a stack sample, come from single runs that are not controlled benchmarks.
 
 ## What works today
 
@@ -22,8 +22,8 @@ DarwinScope reads CPU, memory and process data directly from the Darwin kernel, 
 | History saved to disk | Working: total CPU, memory and swap for up to 30 days, in the app and with `dscope --save`, which also records the largest processes |
 | Session reports | Export from the app as a Markdown summary, or as JSON with every reading |
 | Call-stack sampling | Stacks with function names for this repository's own test programs, as a library. Not in `dscope` or the app yet |
-| Adaptive sampling | Policies and a profiler that follows them, tried on our own test programs. Not evaluated yet |
-| Controlled experiments | Design fixed, and runner and analysis script tested on short trials. No tuning or evaluation run yet |
+| Adaptive sampling | Policies and a profiler that follows them, evaluated on our own test programs. Not in `dscope` or the app yet |
+| Controlled experiments | Done: 250 runs, a one-hour run and a process-counter experiment. Not yet compared with Apple's tools |
 
 ## Quick start
 
@@ -104,11 +104,24 @@ The [architecture document](docs/architecture.md) covers storage, overhead budge
 
 ## Research
 
-The research question is whether a profiler can sample call stacks less often without losing accuracy. The planned method samples quickly until a profile is precise enough, slows down, and speeds up again when inexpensive process counters show a change.
+The research question is whether a profiler can sample call stacks less often without losing accuracy. The method samples quickly until a profile is precise enough, slows down, and speeds up again when inexpensive process counters show a change.
 
-- **Evidence so far is simulation only**, using invented data. In a model of the planned experiment, error was 13% to 25% lower than the main baseline. No accuracy result from a real Mac exists yet.
+At equal profiling cost, the method was compared with fixed-rate sampling that uses the same change detection. Medians of ten paired runs on an Apple M6:
+
+| Test program | Profile error | 95% interval |
+| --- | --- | --- |
+| S1: changes that the counters show | **29.9% lower** | 22.9% to 32.5% lower |
+| S4: real algorithms in changing order | **14.0% lower** | 8.7% to 23.3% lower |
+| S2: changes that the counters miss | 15.5% lower | 12.0% to 17.5% lower |
+| S3: no changes | 2.5% higher, no clear difference | 10.4% lower to 11.8% higher |
+
+![Profile error against profiler CPU for S1 and S4](docs/research/results/error-against-cost.png)
+
+- **Overhead was about 0.1% of one core** at 50 samples per second. The test programs have one thread and shallow stacks, so the saving is small in absolute terms.
+- **One expectation was wrong.** Reading the counters of all processes 10 times a second took 2.79% of a core, not under 0.5%. An adaptive way of reading them was 6% to 8% less accurate than a fixed interval.
+- **These are our own test programs on one Mac.** The results may not carry over to other programs.
 - **The idea builds on earlier work**, especially Sembrant et al. (2011). The aim is a measured evaluation on macOS, not a new class of algorithm.
-- **Success thresholds are written down before data is collected**, and negative results will be reported.
+- **Success thresholds were written down before data was collected**, and every result is reported, including the negative ones.
 - **A rehearsal already paid off.** Comparing trial samples with a test program's own timing showed that small library routines hid their caller, so one function got 66% of the samples when it used 79% of the time. The capture now reads the link register too. In a later check, samples gave 78% for a true 79%.
 
 | Document | Contents |
@@ -116,6 +129,7 @@ The research question is whether a profiler can sample call stacks less often wi
 | [API feasibility](docs/api-feasibility.md) | Which macOS APIs are usable, their permissions and their accuracy limits |
 | [Related work and algorithm](docs/research/related-work-and-algorithm.md) | Prior research, candidates and simulation results |
 | [Experiment methodology](docs/research/experiment-methodology.md) | Workloads, baselines, metrics and success thresholds. Fixed since 22 December 2026 |
+| [Evaluation report](docs/research/evaluation-report.md) | Results, limitations and how to reproduce them |
 | [Running the experiments](Experiments/README.md) | Steps, duration and data format |
 | [Experiment analysis](docs/research/analysis/README.md) | The script that turns raw data into tables and verdicts |
 
@@ -150,6 +164,6 @@ GitHub Actions builds and tests the engine and the app on macOS 26 for pull requ
 
 ## Roadmap
 
-1. Controlled experiments on adaptive sampling, published with raw data
-2. Stack sampling in `dscope` or the app
+1. Stack sampling in `dscope` or the app
+2. A comparison with Apple's own profiling tools
 3. Later: [hardware diagnostics and automated system validation](docs/roadmap.md)
