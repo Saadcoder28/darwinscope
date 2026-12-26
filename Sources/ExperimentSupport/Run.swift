@@ -29,7 +29,7 @@ public struct RunRecord: Sendable, Codable {
     public var tool: ToolRecord?
 
     /// Whether the run has to be repeated.
-    public var isUnusable: Bool { isDisturbed || tool?.coversMeasuredPart == false }
+    public var isUnusable: Bool { isDisturbed || tool?.isComplete == false }
 
     /// Profiler CPU over wall time, one core being 1. Includes the warm-up, because its samples
     /// still improve the estimate afterwards.
@@ -57,6 +57,8 @@ public struct RunFiles: Sendable {
     var log: URL { directory.appending(path: "\(id).log") }
     /// What xctrace records. It can name other processes, so it is not for publishing.
     var trace: URL { directory.appending(path: "\(id).trace") }
+    /// The samples in the trace.
+    var export: URL { directory.appending(path: "\(id).time-profile.xml") }
 
     public func readRecord() throws -> RunRecord {
         let decoder = JSONDecoder()
@@ -157,11 +159,13 @@ public enum Experiment {
         try monitor.stop()
         let measuredFrom = start + UInt64(warmUp) * 1_000_000_000
         // The recording started after the workload, so it is still going on. Saving takes longer.
-        let toolRecord = try tool?.finish(
-            cpu: toolPoints, from: measuredFrom, to: measuredFrom + UInt64(seconds) * 1_000_000_000, patience: Double(length) + 600
+        var toolRecord = try tool?.finish(
+            cpu: toolPoints, from: measuredFrom, to: measuredFrom + UInt64(seconds) * 1_000_000_000,
+            seconds: length, patience: Double(length) + 600
         )
         kill(target.pid, SIGKILL)
         try output.finishFile()
+        if toolRecord != nil { toolRecord?.samples = try ToolProcess.export(files, functions: output.log.functions, xctrace) }
         let readings: [Monitor.Reading] = try RunFiles.readLines(files.readings)
 
         var replayMatches: Bool?, profilerShare: Double?

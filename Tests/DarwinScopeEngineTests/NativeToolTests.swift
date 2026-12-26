@@ -5,8 +5,17 @@ import Testing
 extension LiveTargetTests {
     /// With a script in place of xctrace, so that the tests record nothing and bring up no prompt.
     @Suite struct NativeToolTests {
+        /// Exports 2701 samples of 3000: $3 is the trace and $5 the file to write.
+        private static let exporter = """
+        if [ "$1 $2 $4" = "export --input --output" ]; then
+          [ -d "$3" ] || exit 8
+          echo '<row><frame name="algorithm_sort"/></row>' > "$5"
+          i=0; while [ $i -lt 2700 ]; do echo '<row></row>'; i=$((i + 1)); done >> "$5"; exit
+        fi
+
+        """
         /// Checks its arguments and uses some CPU, which has to be counted.
-        private static let recorder = """
+        private static let recorder = exporter + """
         [ "$1 $2 $3 $4" = "record --template Time Profiler --attach" ] && kill -0 "$5" || exit 9
         /usr/bin/notifyutil -p darwinscope.recording > /dev/null
         i=0; while [ $i -lt 100000 ]; do i=$((i + 1)); done
@@ -36,8 +45,9 @@ extension LiveTargetTests {
             #expect(started <= record.measuredFrom)
             #expect(tool.coversMeasuredPart)
             #expect(tool.exitedAt > end)
+            #expect(tool.samples == 2701 && tool.expectedSamples == 3000 && savedTrace)
             // An error at the end does not make the recording unusable.
-            #expect(tool.exitStatus == 3 && savedTrace)
+            #expect(tool.exitStatus == 3 && !record.isUnusable)
             #expect(tool.cpuNanoseconds > 10_000_000)
             #expect(try #require(tool.cpu.last).cpuNanoseconds <= tool.cpuNanoseconds + 1_000_000)
             #expect(record.profilerShare == nil && record.replayMatches == nil)
@@ -46,19 +56,34 @@ extension LiveTargetTests {
         }
 
         @Test func aLateRecordingHasToBeRepeated() throws {
-            let record = try perform("sleep 1.5; /usr/bin/notifyutil -p darwinscope.recording > /dev/null; sleep 2").record
+            let record = try perform(Self.exporter + "sleep 1.5; /usr/bin/notifyutil -p darwinscope.recording > /dev/null; sleep 2; mkdir \"${11}\"").record
             #expect(record.tool?.coversMeasuredPart == false)
             #expect(record.isUnusable)
         }
 
         @Test func aRecordingThatStopsEarlyHasToBeRepeated() throws {
-            let record = try perform("/usr/bin/notifyutil -p darwinscope.recording > /dev/null; sleep 0.5").record
+            let record = try perform(Self.exporter + "/usr/bin/notifyutil -p darwinscope.recording > /dev/null; sleep 0.5; mkdir \"${11}\"").record
             #expect(record.tool?.recordingStartedAt != nil)
             #expect(record.isUnusable)
         }
 
         @Test func aRefusedRecordingIsAnError() {
             #expect(throws: NativeToolError.endedBeforeRecording(status: 7)) { try perform("exit 7") }
+        }
+
+        @Test func aRecordingWithGapsHasToBeRepeated() throws {
+            let record = try perform(Self.recorder.replacingOccurrences(of: "2700", with: "2000")).record
+            #expect(record.tool?.coversMeasuredPart == true && record.tool?.samples == 2001)
+            #expect(record.isUnusable)
+        }
+
+        /// CPU Profiler did this: it said that recording had started, but saved an empty trace.
+        @Test func anEmptyRecordingIsAnError() {
+            let start = "/usr/bin/notifyutil -p darwinscope.recording > /dev/null; mkdir \"${11}\"; "
+            #expect(throws: NativeToolError.noSamples) {
+                try perform("[ $1 = export ] && { echo '<schema/>' > \"$5\"; exit; }; " + start)
+            }
+            #expect(throws: NativeToolError.exportFailed(status: 4)) { try perform("[ $1 = export ] && exit 4; " + start) }
         }
     }
 }

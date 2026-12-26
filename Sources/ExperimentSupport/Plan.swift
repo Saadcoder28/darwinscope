@@ -91,7 +91,7 @@ public enum Stage: String, Sendable, CaseIterable {
     case trial
     /// The comparison with Apple's profilers, docs/research/native-tools-plan.md.
     case native
-    /// One short recording with each of them.
+    /// One short recording, to see whether macOS allows it.
     case nativeTrial = "native-trial"
 
     public var seeds: ClosedRange<Int> {
