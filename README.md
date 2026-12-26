@@ -6,7 +6,11 @@ A native system profiler and performance observability engine for macOS on Apple
 
 DarwinScope reads CPU, memory and process data directly from the Darwin kernel, without root access or third-party dependencies. It treats measurement quality as a feature: it reports what each snapshot cost to collect, shows gaps as gaps, and never presents a refused reading as zero.
 
-> **Status: early development.** The command-line tool and the app both show live data from the Mac they run on. The engine can also read raw call stacks from this repository's own test programs. Adaptive sampling has been [evaluated in 250 controlled runs](docs/research/evaluation-report.md) on one Mac. Other measurements, such as the cost of a stack sample, come from single runs that are not controlled benchmarks.
+**The adaptive stack sampling is measured, not just claimed.** At equal profiling cost, its profiles had **30% lower error** than fixed-rate sampling with the same change detection on a program with clear phases, and **14% lower error** on one that runs real algorithms. It used about **0.1% of one core**. The success criteria were set before the data was collected, and the [evaluation report](docs/research/evaluation-report.md) gives every result, including the two workloads that did not decide the outcome and the target that was missed.
+
+These are medians of ten paired runs per program, part of 250 controlled runs on an Apple M6. All test programs are this project's own, so other programs may behave differently.
+
+> **Status:** the command-line tool and the app show live data from the Mac they run on. Stack sampling works as a library, on this repository's own test programs only.
 
 ## What works today
 
