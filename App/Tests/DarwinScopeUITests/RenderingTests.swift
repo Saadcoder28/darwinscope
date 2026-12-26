@@ -111,7 +111,7 @@ import Testing
 
     @Test(arguments: Appearance.allCases) func wholeWindow(appearance: Appearance) throws {
         try render(
-            RootView(model: model(snapshots: 60), origin: .sample), name: "window", appearance: appearance
+            RootView(exporter: ReportExporter(model: model(snapshots: 60), origin: .sample)), name: "window", appearance: appearance
         )
     }
 
@@ -124,6 +124,8 @@ import Testing
         }
         #expect(!model.findings.isEmpty)
         try render(DiagnosticsView(model: model) { _ in }, name: "diagnostics", appearance: appearance)
+        let held = HeldFindings(Array(model.findings.dropFirst()))
+        try render(DiagnosticsView(model: model, held: held) { _ in }, name: "diagnostics-held", appearance: appearance)
     }
 
     @Test func dashboardUnderMemoryPressure() throws {

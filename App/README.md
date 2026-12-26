@@ -66,9 +66,12 @@ engine owns the rules and limits, and `Finding.swift` here holds the wording. Ea
 latest and highest value, its limit and how long it has lasted. Sample data uses
 `SampleFindingDetector`, which reacts at once so that a demonstration does not have to wait.
 
+While the pointer is over the list, the rows keep their places so that a button does not move just
+before a click. Their values still update, and a note counts the findings that are not listed yet.
+
 ## Reports
 
-The Export button in the toolbar saves this session, as far as it is still in memory, to a file the
+The Export button in the toolbar, or Export in the File menu, saves this session, as far as it is still in memory, to a file the
 person chooses: a Markdown summary, or JSON with every reading. Process names are left out unless
 the person includes them. Values that were not measured are missing from the JSON, never zero.
 

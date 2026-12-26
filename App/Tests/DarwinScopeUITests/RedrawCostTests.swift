@@ -31,7 +31,7 @@ struct RedrawCostTests {
             styleMask: .borderless, backing: .buffered, defer: false
         )
         window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: RootView(model: model, origin: .sample))
+        window.contentView = NSHostingView(rootView: RootView(exporter: ReportExporter(model: model, origin: .sample)))
         window.orderFrontRegardless()
         defer { window.orderOut(nil) }
 
