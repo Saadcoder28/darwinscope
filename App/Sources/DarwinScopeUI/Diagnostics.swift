@@ -77,8 +77,10 @@ struct DiagnosticsView: View {
             }
             .font(.callout)
             .accessibilityElement(children: .combine)
-            if finding.process != nil {
+            if let process = finding.process {
                 Button("Show Process") { showProcess(finding) }
+                    // Read out on its own, "Show Process" would not say which.
+                    .accessibilityLabel("Show Process \(finding.processName.map { "\($0), " } ?? "")PID \(String(process.pid))")
             }
         }
         .padding(12)
