@@ -67,6 +67,8 @@ struct ExportMenu: View {
 
     var body: some View {
         Menu("Export", systemImage: "square.and.arrow.up") { ExportItems(exporter: exporter) }
+            // Without this, VoiceOver gets the symbol's own name, "Share".
+            .accessibilityLabel("Export")
             .help("Save a report of this session. Process names are left out unless you include them.")
             .disabled(exporter.model.history.system.isEmpty)
     }

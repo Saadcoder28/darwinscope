@@ -130,6 +130,7 @@ struct SamplingControls: ToolbarContent {
                         .tag(interval)
                 }
             }
+            .accessibilityLabel("Sampling interval")
             .help("How often DarwinScope reads the system")
             Button(
                 model.status == .running ? "Pause" : "Resume",
