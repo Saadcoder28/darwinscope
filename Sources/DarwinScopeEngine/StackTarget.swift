@@ -187,10 +187,15 @@ public final class StackTarget {
     }
 
     /// The kernel answers with various codes once a task is gone, so ask about the process itself.
+    /// Its task goes first, so on a busy Mac the exit can take a moment to show.
     private func error(_ status: kern_return_t) -> StackSamplingError {
-        var info = siginfo_t()
-        // WNOWAIT leaves the process to be collected on release.
-        let exited = waitid(P_PID, id_t(pid), &info, WEXITED | WNOHANG | WNOWAIT) == 0 && info.si_pid == pid
-        return exited ? .targetExited : .systemError(mach: status)
+        let deadline = Clock.uptimeNanoseconds() + 1_000_000_000
+        repeat {
+            var info = siginfo_t()
+            // WNOWAIT leaves the process to be collected on release.
+            if waitid(P_PID, id_t(pid), &info, WEXITED | WNOHANG | WNOWAIT) == 0, info.si_pid == pid { return .targetExited }
+            usleep(1_000)
+        } while Clock.uptimeNanoseconds() < deadline
+        return .systemError(mach: status)
     }
 }

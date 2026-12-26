@@ -21,6 +21,13 @@ usage:
       With --seconds it is a trial, on seed 9101.
   ExperimentRunner counter-cost <data directory> [--seconds <n>] [--no-wait]
       What reading the counters of all processes 10 times a second costs. Saves totals only.
+  ExperimentRunner own-cost <data directory> [--app <executable>] [--seconds <n>] [--no-wait]
+      What dscope and the app cost themselves: every condition 3 times, 120 s each. With
+      --seconds or --no-wait it is a trial of one round. The app opens its window, so ask the
+      Mac's owner first and leave the display on.
+  ExperimentRunner soak <data directory> --seconds <n> [--app <executable>] [--no-wait]
+      One long run of dscope, saving history, and the app side by side, to see whether their
+      memory use grows. A reading every 10 s. Below 3 hours, or with --no-wait, it is a trial.
 
 stages: \(Stage.allCases.map(\.rawValue).joined(separator: ", "))
 """
@@ -45,6 +52,7 @@ struct Order: Codable {
 struct Options {
     var positional: [String] = []
     var tuned: URL?
+    var app: URL?
     var round = 0
     var seconds: Int?
     var waits = true
@@ -63,6 +71,7 @@ struct Options {
         while let argument = rest.popFirst() {
             switch argument {
             case "--tuned": tuned = URL(filePath: value(argument))
+            case "--app": app = URL(filePath: value(argument))
             case "--round": round = number(argument)
             case "--seconds": seconds = number(argument)
             case "--no-wait": waits = false
@@ -159,6 +168,78 @@ func runCounters(_ options: Options) throws {
         )
         try encoder.encode(readings).write(to: marker)
         print("C1 seed \(seed): done")
+    }
+}
+
+/// Keeps the Mac awake for as long as the body runs, and the display on if a window has to be drawn.
+func awake(withDisplay: Bool, _ body: () throws -> Void) rethrows {
+    let options: ProcessInfo.ActivityOptions = withDisplay ? [.userInitiated, .idleDisplaySleepDisabled] : [.userInitiated, .idleSystemSleepDisabled]
+    let activity = ProcessInfo.processInfo.beginActivity(options: options, reason: "Experiment")
+    defer { ProcessInfo.processInfo.endActivity(activity) }
+    try body()
+}
+
+func megabytes(_ bytes: Double) -> String { String(format: "%.1f MB", bytes / 1_048_576) }
+
+func runOwnCost(_ options: Options) throws {
+    guard options.positional.count == 2 else { fail(usage) }
+    let isTrial = options.seconds != nil || !options.waits, machine = machineDescription()
+    if !isTrial { requireCommittedRelease(machine) }
+    let directory = try startSession(isTrial ? "own-cost-trial" : "own-cost", in: options.positional[1], machine).directory
+    let encoder = JSONEncoder()
+    encoder.dateEncodingStrategy = .iso8601
+    encoder.outputFormatting = [.sortedKeys]
+    try awake(withDisplay: options.app != nil) {
+        for (id, condition) in OwnCost.plan(rounds: isTrial ? 1 : 3, app: options.app != nil) {
+            let file = directory.appending(path: "\(id).json")
+            // Written last and in one step, so a run with this file is complete.
+            if FileManager.default.fileExists(atPath: file.path(percentEncoded: false)) { continue }
+            let quiet = options.waits ? try QuietCheck.wait() : []
+            var record = OwnCost.Record(condition: condition, startedAt: Date(), quietReadings: quiet)
+            let subject = try OwnCost.Subject(condition, programs: Bundle.main.executableURL!.deletingLastPathComponent(), app: options.app)
+            // Starting up is not part of the lasting cost.
+            Thread.sleep(forTimeInterval: isTrial ? 2 : 30)
+            try subject.arrange()
+            try OwnCost.watch([subject], seconds: options.seconds ?? 120, every: isTrial ? 1 : 5) { record.readings.append($1) }
+            try encoder.encode(record).write(to: file, options: .atomic)
+            print(String(format: "\(id): %.2f%% of a core, %.1f mW, %.1f wake-ups/s, ", 100 * record.cpuShare, 1000 * record.watts, record.wakeupsPerSecond)
+                + megabytes(record.medianFootprintBytes))
+            fflush(stdout)
+        }
+    }
+}
+
+func runSoak(_ options: Options) throws {
+    guard options.positional.count == 2, let seconds = options.seconds, seconds >= 40 else { fail(usage) }
+    let isTrial = seconds < 3 * 3600 || !options.waits, machine = machineDescription()
+    if !isTrial { requireCommittedRelease(machine) }
+    let (directory, time) = try startSession(isTrial ? "soak-trial" : "soak", in: options.positional[1], machine)
+    try awake(withDisplay: options.app != nil) {
+        if options.waits { _ = try QuietCheck.wait() }
+        let conditions: [OwnCost.Condition] = [.dscopeSaving] + (options.app == nil ? [] : [.appVisible])
+        let subjects = try conditions.map {
+            try OwnCost.Subject($0, programs: Bundle.main.executableURL!.deletingLastPathComponent(), app: options.app)
+        }
+        Thread.sleep(forTimeInterval: 2)
+        for subject in subjects { try subject.arrange() }
+        // Every reading goes to the file at once, so that a stop loses nothing.
+        let files = try conditions.map { condition in
+            let file = directory.appending(path: "\(condition.rawValue)-\(time).readings.jsonl")
+            try Data().write(to: file)
+            return try FileHandle(forWritingTo: file)
+        }
+        var footprints = conditions.map { _ in [Double]() }
+        let encoder = JSONEncoder()
+        try OwnCost.watch(subjects, seconds: seconds, every: 10) { index, reading in
+            footprints[index].append(Double(reading.footprintBytes))
+            try files[index].write(contentsOf: encoder.encode(reading) + [UInt8(ascii: "\n")])
+        }
+        for (condition, values) in zip(conditions, footprints) {
+            // A trial is too short to settle, so it only shows that the arithmetic works.
+            let settling = isTrial ? values.count / 4 : OwnCost.Growth.settlingSeconds / 10
+            guard let growth = OwnCost.Growth(values, settling: settling) else { continue }
+            print("\(condition.rawValue): \(megabytes(growth.early)) early, \(megabytes(growth.late)) late, \(growth.isGrowing ? "GROWING" : "not growing")")
+        }
     }
 }
 
@@ -264,6 +345,8 @@ do {
         options.positional.removeFirst()
         try runStage(stage(options.positional.first), options)
     case "bursts", "counter-cost": try runCounters(options)
+    case "own-cost": try runOwnCost(options)
+    case "soak": try runSoak(options)
     case "choose": try choose(options)
     case "one":
         guard options.positional.count == 2 else { fail(usage) }
