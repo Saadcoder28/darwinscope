@@ -48,7 +48,7 @@ struct ProfileView: View {
                 if isRunning {
                     Button("Stop", systemImage: "stop.fill") { model.stop() }.fixedSize()
                 } else {
-                    Button("Start", systemImage: "play.fill") { model.run() }.buttonStyle(.borderedProminent).fixedSize()
+                    Button("Start", systemImage: "play.fill") { model.start() }.buttonStyle(.borderedProminent).fixedSize()
                 }
             }
             Text(model.target.summary).font(.callout).foregroundStyle(Theme.secondaryInk)

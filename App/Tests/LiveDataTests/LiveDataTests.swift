@@ -68,7 +68,7 @@ import Testing
         for target in ProfileTarget.testPrograms(in: folder) {
             let model = ProfileModel(source: LiveProfileSource(), targets: [target])
             model.seconds = 2.5
-            model.run()
+            model.start()
             let deadline = ContinuousClock.now + .seconds(20)
             while model.status == .running {
                 try #require(ContinuousClock.now < deadline, "Timed out")

@@ -67,8 +67,10 @@ public final class ProfileModel {
 
     @ObservationIgnored private let source: any ProfileSource
     @ObservationIgnored private var session: Task<Void, Never>?
+    /// Counts the runs. What an earlier run still sends must not touch the current one.
+    @ObservationIgnored private var run = 0
     /// When the program started, as near as the first report tells.
-    @ObservationIgnored private var start = Date()
+    @ObservationIgnored private var startDate = Date()
 
     /// - Parameter targets: at least one.
     public init(source: any ProfileSource, targets: [ProfileTarget]) {
@@ -77,23 +79,23 @@ public final class ProfileModel {
         target = targets[0]
     }
 
-    public func run() {
+    public func start() {
         guard status != .running else { return }
         report = nil
         rates = []
         status = .running
+        run += 1
+        let current = run
         let request = ProfileRequest(program: target.program, arguments: target.arguments, method: method, seconds: seconds)
         session = Task { [source, weak self] in
             do {
                 for try await report in source.profile(request) {
-                    guard !Task.isCancelled else { return }
-                    self?.receive(report)
+                    guard let self, self.isCurrent(current) else { return }
+                    self.receive(report)
                 }
-                guard !Task.isCancelled else { return }
-                self?.end(failure: nil)
+                self?.end(current, failure: nil)
             } catch {
-                guard !Task.isCancelled else { return }
-                self?.end(failure: Self.describe(error, program: request.program.lastPathComponent))
+                self?.end(current, failure: Self.describe(error, program: request.program.lastPathComponent))
             }
         }
     }
@@ -107,22 +109,25 @@ public final class ProfileModel {
     }
 
     func receive(_ new: ProfileReport, date: Date = Date()) {
-        if report == nil { start = date.addingTimeInterval(-new.seconds) }
+        if report == nil { startDate = date.addingTimeInterval(-new.seconds) }
         let elapsed = new.seconds - (report?.seconds ?? 0)
         // The last report can follow the one before by an instant, too short for a rate.
         if elapsed >= 0.5 {
             let rate = Double(new.sampleCount - (report?.sampleCount ?? 0)) / elapsed
-            rates.append(TimePoint(id: rates.count, x: start.addingTimeInterval(new.seconds), y: rate, segment: 0))
+            rates.append(TimePoint(id: rates.count, x: startDate.addingTimeInterval(new.seconds), y: rate, segment: 0))
         }
         report = new
         if let ending = new.ending { status = .finished(ending) }
     }
 
-    private func end(failure: String?) {
+    private func isCurrent(_ other: Int) -> Bool { other == run && status == .running }
+
+    private func end(_ ended: Int, failure: String?) {
+        guard isCurrent(ended) else { return }
         session = nil
         if let failure {
             status = .failed(failure)
-        } else if status == .running {
+        } else {
             status = .failed("The profile ended without a result.")
         }
     }

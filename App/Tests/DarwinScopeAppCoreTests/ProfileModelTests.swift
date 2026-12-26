@@ -40,20 +40,22 @@ import Testing
 
     @Test func runsToTheEndAndCanRunAgain() async throws {
         let model = ProfileModel(source: MockProfileSource(pace: .milliseconds(1)), targets: targets)
-        model.seconds = 10
-        for _ in 0..<2 {
-            model.run()
+        model.seconds = 3
+        // Many times, because the next run starts just as the last one winds down.
+        for _ in 0..<50 {
+            model.start()
             #expect(model.status == .running)
             #expect(model.report == nil && model.rates.isEmpty)
-            try await wait(model) { $0.status != .running }
+            // Yields rather than sleeps, to notice the end before the old run has wound down.
+            while model.status == .running { await Task.yield() }
             #expect(model.status == .finished(.timeUp))
-            #expect(model.report?.seconds == 10)
+            #expect(model.report?.seconds == 3)
         }
     }
 
     @Test func stoppingKeepsTheResult() async throws {
         let model = ProfileModel(source: MockProfileSource(pace: .milliseconds(20)), targets: targets)
-        model.run()
+        model.start()
         try await wait(model) { $0.report != nil }
         model.stop()
         let kept = model.report
@@ -66,14 +68,15 @@ import Testing
     /// The end of a stopped run must not touch the one started right after it.
     @Test func aStoppedRunDoesNotDisturbTheNext() async throws {
         let model = ProfileModel(source: MockProfileSource(pace: .milliseconds(20)), targets: targets)
-        model.run()
+        model.start()
         try await wait(model) { $0.report != nil }
         model.stop()
-        model.run()
+        model.start()
         try await Task.sleep(for: .milliseconds(10))
         #expect(model.status == .running)
         try await wait(model) { $0.report != nil }
-        #expect(model.report?.seconds == 1)
+        // Every report since the new start, and none from before it.
+        #expect(Double(model.rates.count) == model.report?.seconds)
         model.stop()
     }
 
@@ -85,14 +88,14 @@ import Testing
     ])
     func saysWhatWentWrong(error: ProfilingError, message: String) async throws {
         let model = ProfileModel(source: FailingSource(error: error), targets: targets)
-        model.run()
+        model.start()
         try await wait(model) { $0.status != .running }
         #expect(model.status == .failed(message))
     }
 
     @Test func aStreamWithoutReportsIsAFailure() async throws {
         let model = ProfileModel(source: FailingSource(error: nil), targets: targets)
-        model.run()
+        model.start()
         try await wait(model) { $0.status != .running }
         #expect(model.status == .failed("The profile ended without a result."))
     }
