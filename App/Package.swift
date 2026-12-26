@@ -27,6 +27,10 @@ let package = Package(
                 "DarwinScopeUI",
                 .product(name: "DarwinScopeEngine", package: "darwinscope"),
                 .product(name: "DarwinScopeDiagnostics", package: "darwinscope"),
+                // Only so that they are built next to the app, which starts them to profile them.
+                .product(name: "SyntheticWorkload", package: "darwinscope"),
+                .product(name: "PhaseWorkload", package: "darwinscope"),
+                .product(name: "AlgorithmWorkload", package: "darwinscope"),
             ]
         ),
         .testTarget(name: "DarwinScopeAppCoreTests", dependencies: ["DarwinScopeAppCore"]),
@@ -37,6 +41,9 @@ let package = Package(
                 "DarwinScopeAppCore",
                 .product(name: "DarwinScopeEngine", package: "darwinscope"),
                 .product(name: "DarwinScopeDiagnostics", package: "darwinscope"),
+                .product(name: "SyntheticWorkload", package: "darwinscope"),
+                .product(name: "PhaseWorkload", package: "darwinscope"),
+                .product(name: "AlgorithmWorkload", package: "darwinscope"),
             ]
         ),
     ]

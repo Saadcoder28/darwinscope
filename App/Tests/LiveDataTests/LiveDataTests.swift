@@ -61,4 +61,29 @@ import Testing
         #expect(finding.isOngoing)
         #expect(finding.evidenceLines.count == finding.evidence.count)
     }
+
+    /// Starts each test program that the app offers, from where the app would find it.
+    @Test func profilesTheTestPrograms() async throws {
+        let folder = Bundle(for: Marker.self).bundleURL.deletingLastPathComponent()
+        for target in ProfileTarget.testPrograms(in: folder) {
+            let model = ProfileModel(source: LiveProfileSource(), targets: [target])
+            model.seconds = 2.5
+            model.run()
+            let deadline = ContinuousClock.now + .seconds(20)
+            while model.status == .running {
+                try #require(ContinuousClock.now < deadline, "Timed out")
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            #expect(model.status == .finished(.timeUp), "\(target.title)")
+            let report = try #require(model.report)
+            #expect(report.sampleCount > 0 && report.profilerShare > 0)
+            #expect(model.rates.count >= 2 && model.rates.allSatisfy { $0.y >= 0 })
+            if target.title == "Steady split" {
+                func share(_ name: String) -> Double { report.functions.first { $0.name == name }?.share ?? 0 }
+                #expect(abs(share("work_a") / (share("work_a") + share("work_b")) - 0.75) < 0.15)
+            }
+        }
+    }
 }
+
+private final class Marker {}

@@ -11,9 +11,14 @@ struct DarwinScopeApp: App {
     @NSApplicationDelegateAdaptor private var delegate: AppDelegate
     @State private var model: MonitorModel
     @State private var exporter: ReportExporter
+    @State private var profile: ProfileModel
     private let launchProblem: String?
 
     init() {
+        // The test programs are built next to the app's own binary, in the bundle too.
+        let folder = (Bundle.main.executableURL ?? URL(filePath: CommandLine.arguments[0])).resolvingSymlinksInPath()
+            .deletingLastPathComponent()
+        let targets = ProfileTarget.testPrograms(in: folder)
         // Invented data, for screenshots and demonstrations that must not show real processes.
         if CommandLine.arguments.contains("--sample-data") {
             launchProblem = nil
@@ -22,6 +27,7 @@ struct DarwinScopeApp: App {
             )
             self.model = model
             exporter = ReportExporter(model: model, origin: .sample)
+            profile = ProfileModel(source: MockProfileSource(), targets: targets)
         } else {
             // No process may be inspected in detail until there are test workloads to allow.
             var saved: SavedHistory?
@@ -39,6 +45,7 @@ struct DarwinScopeApp: App {
             )
             self.model = model
             exporter = ReportExporter(model: model, origin: .live)
+            profile = ProfileModel(source: LiveProfileSource(), targets: targets)
         }
         // A binary started by `swift run` has no bundle, so it would get no Dock icon or menus.
         NSApplication.shared.setActivationPolicy(.regular)
@@ -55,7 +62,7 @@ struct DarwinScopeApp: App {
 
     var body: some Scene {
         Window("DarwinScope", id: "main") {
-            RootView(exporter: exporter, launchProblem: launchProblem)
+            RootView(exporter: exporter, launchProblem: launchProblem, profile: profile)
                 .onAppear {
                     delegate.model = model
                     model.start()
