@@ -11,6 +11,10 @@ let package = Package(
         .library(name: "DarwinScopeDiagnostics", targets: ["DarwinScopeDiagnostics"]),
         // For programs that want to be profiled: they call ds_hand_over_task when they start.
         .library(name: "CDarwinShim", targets: ["CDarwinShim"]),
+        // Test programs that the app starts and profiles.
+        .executable(name: "SyntheticWorkload", targets: ["SyntheticWorkload"]),
+        .executable(name: "PhaseWorkload", targets: ["PhaseWorkload"]),
+        .executable(name: "AlgorithmWorkload", targets: ["AlgorithmWorkload"]),
     ],
     targets: [
         // Value types and the TelemetrySource protocol. No system calls, so the app can

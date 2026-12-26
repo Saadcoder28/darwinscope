@@ -128,6 +128,22 @@ import Testing
         try render(DiagnosticsView(model: model, held: held) { _ in }, name: "diagnostics-held", appearance: appearance)
     }
 
+    @Test(arguments: Appearance.allCases) func profile(appearance: Appearance) throws {
+        let model = profileModel()
+        try render(ProfileView(model: model), name: "profile-idle", appearance: appearance)
+        for (second, report) in MockProfileSource.reports(for: .init(program: model.target.program, seconds: 30)).enumerated() {
+            model.receive(report, date: Date(timeIntervalSince1970: 1_800_000_000 + Double(second)))
+        }
+        try render(ProfileView(model: model), name: "profile", appearance: appearance)
+        try render(
+            ProfileView(model: model), name: "profile-narrow", appearance: appearance, size: CGSize(width: 730, height: 780)
+        )
+    }
+
+    private func profileModel() -> ProfileModel {
+        ProfileModel(source: MockProfileSource(), targets: ProfileTarget.testPrograms(in: URL(filePath: "/programs")))
+    }
+
     @Test func dashboardUnderMemoryPressure() throws {
         try render(
             DashboardView(model: model(snapshots: 120, scenario: .memoryPressure)),
