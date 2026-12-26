@@ -17,6 +17,9 @@ instead, for screenshots and demonstrations that must not reveal real process na
 App/Scripts/swift.sh run DarwinScope --sample-data
 ```
 
+`--screen <name>` opens the app on another screen than the dashboard: `processes`, `history`,
+`diagnostics` or `profile`. Any other name ends the app with an error.
+
 The script also works without Xcode: it selects a macOS 26 SDK, because the 27 SDK's `@State`
 macro ships only with Xcode, and it adds the Swift Testing plugin to the search path.
 

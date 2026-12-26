@@ -13,8 +13,10 @@ struct DarwinScopeApp: App {
     @State private var exporter: ReportExporter
     @State private var profile: ProfileModel
     private let launchProblem: String?
+    private let firstScreen: RootView.Section
 
     init() {
+        firstScreen = Self.firstScreen
         // The test programs are built next to the app's own binary, in the bundle too.
         let folder = (Bundle.main.executableURL ?? URL(filePath: CommandLine.arguments[0])).resolvingSymlinksInPath()
             .deletingLastPathComponent()
@@ -51,6 +53,20 @@ struct DarwinScopeApp: App {
         NSApplication.shared.setActivationPolicy(.regular)
     }
 
+    /// `--screen <name>`, for measurements. A wrong name ends the app, because opening another
+    /// screen instead would spoil the measurement unnoticed.
+    private static var firstScreen: RootView.Section {
+        let arguments = CommandLine.arguments
+        guard let option = arguments.firstIndex(of: "--screen") else { return .dashboard }
+        let name = option + 1 < arguments.count ? arguments[option + 1] : ""
+        guard let screen = RootView.Section(rawValue: name) else {
+            let names = RootView.Section.allCases.map(\.rawValue).joined(separator: ", ")
+            FileHandle.standardError.write(Data("DarwinScope: --screen needs one of \(names)\n".utf8))
+            exit(EX_USAGE)
+        }
+        return screen
+    }
+
     /// `--history-folder <path>` keeps development runs away from the real history.
     private static var historyFolder: URL {
         let arguments = CommandLine.arguments
@@ -62,7 +78,7 @@ struct DarwinScopeApp: App {
 
     var body: some Scene {
         Window("DarwinScope", id: "main") {
-            RootView(exporter: exporter, launchProblem: launchProblem, profile: profile)
+            RootView(exporter: exporter, launchProblem: launchProblem, profile: profile, section: firstScreen)
                 .onAppear {
                     delegate.model = model
                     delegate.profile = profile
