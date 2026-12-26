@@ -66,6 +66,7 @@ Your own program can be profiled by path if it links the `CDarwinShim` library a
 ```sh
 App/Scripts/swift.sh run DarwinScope                 # live data
 App/Scripts/swift.sh run DarwinScope --sample-data   # invented data, for screenshots and demos
+App/Scripts/swift.sh run DarwinScope --screen profile   # open on another screen
 App/Scripts/bundle.sh                                # build App/.build/DarwinScope.app
 ```
 
@@ -184,10 +185,10 @@ GitHub Actions builds and tests the engine and the app on macOS 26 for pull requ
 - `dscope profile` and the Profile screen differ from the evaluated setup: they use one general precision target and tell apart every function, so the measured accuracy may not carry over.
 - They count waiting as time too, so a function that sleeps can come out on top.
 - Swift function names are readable on macOS 27 with Swift 6.4 or later. Elsewhere they stay in the compiler's encoded form.
-- The Profile screen has been tested with the real engine and drawn offscreen, but not yet used by hand in a window.
+- Network rates have not been compared with another tool. The byte counters were checked by sending a known amount over loopback.
 - Traffic of a virtual machine with a network adapter of its own can be counted twice in the network total.
 - Bottleneck limits are judgement, not measured. High use can be real work, such as a build, and the rules cannot tell the difference.
-- The app has not been tested by listening with VoiceOver. Its controls have accessibility names, but the Export button's new name has not been confirmed in the running app.
+- The app has not been tested by listening with VoiceOver. Its controls have accessibility names.
 - In one of three tries by hand, "Show Process" on the Diagnostics screen opened the wrong finding. The cause is not known.
 - Saving a report has been tried only in the folder that the save panel opens on.
 

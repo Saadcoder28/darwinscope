@@ -124,7 +124,7 @@ A package of its own. `App/Package.swift` shows the most important rule: only th
 | `ProfileView.swift` | The Profile screen |
 | `Components/TimeSeriesChart.swift`, `Components/Card.swift`, `Theme.swift` | The one chart type, cards and colors |
 
-**`DarwinScope/DarwinScopeApp.swift`** connects everything: live or sample data, the folder for history, and quitting. Quitting waits until a profile has ended and the last readings are saved.
+**`DarwinScope/DarwinScopeApp.swift`** connects everything: live or sample data, the folder for history, the first screen (`--screen`), and quitting. Quitting waits until a profile has ended and the last readings are saved.
 
 **`Scripts`**: `swift.sh` runs SwiftPM with or without Xcode, and `bundle.sh` builds and signs the app for this Mac.
 
