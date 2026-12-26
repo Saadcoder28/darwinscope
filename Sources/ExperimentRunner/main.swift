@@ -10,7 +10,10 @@ usage:
       Lists the runs of a stage and how long they take.
   ExperimentRunner run <stage> <data directory> [--tuned <file>] [--round <1 to 3>]
       Runs a stage, or what is left of it. The round is for verify only.
-      trial also takes [--seconds <n>] [--no-wait].
+      trial also takes [--seconds <n>] [--no-wait], and native-trial [--no-wait].
+      native and native-trial record our own workload S4 with Apple's xctrace. macOS may ask for
+      permission, so run native-trial with the Mac's owner present. native also takes
+      [--no-prompt], for when they have seen xctrace's warnings and agreed to skip them.
   ExperimentRunner choose <data directory> <tuned file> [--round <0 to 3>]
       Chooses target sample counts, corrected with the results of that verify round.
   ExperimentRunner bursts <data directory> [--seconds <n>] [--no-wait]
@@ -33,6 +36,8 @@ struct Order: Codable {
     var configuration: PolicyConfiguration?
     var warmUp: Int
     var seconds: Int
+    var tail: Int
+    var prompts: Bool
     var quietReadings: [Double]
     var directory: URL
 }
@@ -43,6 +48,7 @@ struct Options {
     var round = 0
     var seconds: Int?
     var waits = true
+    var prompts = true
 
     init(_ arguments: ArraySlice<String>) {
         var rest = arguments
@@ -60,6 +66,7 @@ struct Options {
             case "--round": round = number(argument)
             case "--seconds": seconds = number(argument)
             case "--no-wait": waits = false
+            case "--no-prompt": prompts = false
             case _ where argument.hasPrefix("--"): fail("unknown option \(argument)\n\n\(usage)")
             default: positional.append(argument)
             }
@@ -157,13 +164,16 @@ func runCounters(_ options: Options) throws {
 
 func runStage(_ stage: Stage, _ options: Options) throws {
     guard options.positional.count == 2 else { fail(usage) }
-    guard stage == .trial || (options.seconds == nil && options.waits) else { fail("--seconds and --no-wait are for trial only") }
+    let isTrial = stage == .trial || stage == .nativeTrial
+    guard isTrial || options.waits, stage == .trial || options.seconds == nil else { fail("--seconds and --no-wait are for trials only") }
+    guard stage == .native || options.prompts else { fail("--no-prompt is for native only") }
     guard stage != .verify || (1...3).contains(options.round) else { fail("verify needs --round 1, 2 or 3") }
-    let machine = machineDescription()
-    if stage != .trial { requireCommittedRelease(machine) }
+    var machine = machineDescription()
+    if !isTrial { requireCommittedRelease(machine) }
     var tuned: TunedTargets = [:]
     if let file = options.tuned { tuned = try JSONDecoder().decode(TunedTargets.self, from: Data(contentsOf: file)) }
     var runs = stage.runs
+    if runs.contains(where: { $0.condition.tool != nil }) { machine["xctrace"] = output("xcrun", "xctrace", "version") }
     for run in runs where run.condition.isAdaptive && run.condition.configuration(tuned) == nil {
         fail("No tuned target for \(run.id). Pass --tuned.")
     }
@@ -194,8 +204,9 @@ func runStage(_ stage: Stage, _ options: Options) throws {
             try manager.moveItem(at: directory.appending(path: file), to: aside.appending(path: file))
         }
         let order = Order(
-            run: run, configuration: run.condition.configuration(tuned), warmUp: options.seconds == nil ? 10 : 1,
-            seconds: options.seconds ?? stage.measuredSeconds, quietReadings: options.waits ? try QuietCheck.wait() : [], directory: directory
+            run: run, configuration: run.condition.configuration(tuned), warmUp: options.seconds == nil ? stage.warmUp : 1,
+            seconds: options.seconds ?? stage.measuredSeconds, tail: stage.tail, prompts: options.prompts,
+            quietReadings: options.waits ? try QuietCheck.wait() : [], directory: directory
         )
         // A process of its own, so that every run starts with the same memory use.
         let child = Process()
@@ -205,16 +216,16 @@ func runStage(_ stage: Stage, _ options: Options) throws {
         child.waitUntilExit()
         guard child.terminationStatus == 0 else { fail("\(run.id) failed. Run the same command again to go on from here.") }
         let record = try files.readRecord()
-        let cost = record.profilerShare.map { String(format: "profiler %.3f%%", 100 * $0) } ?? "not sampled"
-        print("\(run.id): \(cost)\(record.isDisturbed ? ", disturbed" : "")\(record.replayMatches == false ? ", REPLAY DIFFERS" : "")")
+        let cost = record.profilerShare.map { String(format: "profiler %.3f%%", 100 * $0) } ?? record.run.condition.tool?.rawValue ?? "not sampled"
+        print("\(run.id): \(cost)\(record.isDisturbed ? ", disturbed" : "")\(record.tool?.coversMeasuredPart == false ? ", recording incomplete" : "")\(record.replayMatches == false ? ", REPLAY DIFFERS" : "")")
         fflush(stdout)
         return record
     }
 
     print("\(name): \(runs.count) runs")
     for block in Set(runs.map(\.block)).sorted() {
-        let disturbed = try runs.filter { $0.block == block }.filter { try perform($0).isDisturbed }
-        for run in disturbed where stage.repeatsDisturbedRuns { _ = try perform(run.repeated) }
+        let unusable = try runs.filter { $0.block == block }.filter { try perform($0).isUnusable }
+        for run in unusable where stage.repeatsDisturbedRuns { _ = try perform(run.repeated) }
     }
     print("\(name): finished")
 }
@@ -247,8 +258,8 @@ do {
     case "plan":
         let stage = stage(options.positional.dropFirst().first), runs = stage.runs
         for run in runs { print("\(run.id)  seed \(run.seed)") }
-        // 30 s of quiet, 10 s of warm-up, and a few seconds to save and replay.
-        print(String(format: "%d runs, about %.1f hours if the Mac stays quiet", runs.count, Double(runs.count * (stage.measuredSeconds + 43)) / 3600))
+        // 30 s of quiet, and a few seconds to save and replay.
+        print(String(format: "%d runs, about %.1f hours if the Mac stays quiet", runs.count, Double(runs.count * (stage.warmUp + stage.measuredSeconds + stage.tail + 33)) / 3600))
     case "run":
         options.positional.removeFirst()
         try runStage(stage(options.positional.first), options)
@@ -258,8 +269,9 @@ do {
         guard options.positional.count == 2 else { fail(usage) }
         let order = try JSONDecoder().decode(Order.self, from: Data(options.positional[1].utf8))
         try Experiment.perform(
-            order.run, order.configuration, warmUp: order.warmUp, seconds: order.seconds, quietReadings: order.quietReadings,
-            programs: Bundle.main.executableURL!.deletingLastPathComponent(), files: RunFiles(order.directory, order.run.id)
+            order.run, order.configuration, warmUp: order.warmUp, seconds: order.seconds, tail: order.tail, quietReadings: order.quietReadings,
+            programs: Bundle.main.executableURL!.deletingLastPathComponent(), files: RunFiles(order.directory, order.run.id),
+            prompts: order.prompts
         )
     default: fail(usage)
     }

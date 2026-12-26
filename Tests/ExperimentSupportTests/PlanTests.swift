@@ -1,9 +1,10 @@
+import Foundation
 import SamplingPolicies
 import Testing
 @testable import ExperimentSupport
 
 struct PlanTests {
-    @Test(arguments: [(Stage.trace, 20), (.floor, 4), (.baseline, 24), (.verify, 36), (.pilot, 12), (.first, 170), (.second, 80), (.sustained, 1)])
+    @Test(arguments: [(Stage.trace, 20), (.floor, 4), (.baseline, 24), (.verify, 36), (.pilot, 12), (.first, 170), (.second, 80), (.sustained, 1), (.native, 25), (.nativeTrial, 2)])
     func stagesHaveTheRunsOfTheMethodology(stage: Stage, count: Int) {
         let runs = stage.runs
         #expect(runs.count == count)
@@ -27,6 +28,30 @@ struct PlanTests {
         let evaluation = 1001...1010
         for stage in Stage.allCases where stage != .first && stage != .second {
             #expect(!stage.seeds.overlaps(evaluation))
+        }
+    }
+
+    @Test func theComparisonUsesOnlyS4AndSeedsOfItsOwn() {
+        for stage in [Stage.native, .nativeTrial] {
+            #expect(stage.conditions.allSatisfy { $0.workload == .s4 })
+            #expect(Stage.allCases.allSatisfy { $0 == stage || !$0.seeds.overlaps(stage.seeds) })
+        }
+        #expect(Stage.native.runs.filter { $0.condition.tool == .timeProfiler }.map(\.seed) == Array(1101...1105))
+        #expect(Stage.native.runs.contains { $0.id.hasSuffix("-S4-cpu-profiler") })
+        #expect(Stage.native.warmUp + Stage.native.measuredSeconds + Stage.native.tail == 150)
+        #expect(Stage.nativeTrial.warmUp + Stage.nativeTrial.measuredSeconds + Stage.nativeTrial.tail == 30)
+    }
+
+    @Test func aRecordingIsAttachedToOneProcess() {
+        let output = URL(filePath: "/data/a run.trace")
+        let arguments = NativeTool.cpuProfiler.arguments(pid: 42, seconds: 150, output: output, prompts: true)
+        #expect(arguments == [
+            "record", "--template", "CPU Profiler", "--attach", "42", "--time-limit", "150s",
+            "--notify-tracing-started", "darwinscope.recording", "--output", "/data/a run.trace",
+        ])
+        #expect(NativeTool.timeProfiler.arguments(pid: 42, seconds: 150, output: output, prompts: false).last == "--no-prompt")
+        for tool in NativeTool.allCases {
+            #expect(!tool.arguments(pid: 42, seconds: 1, output: output, prompts: false).contains("--all-processes"))
         }
     }
 
