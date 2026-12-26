@@ -1,0 +1,56 @@
+2026-12-26 13:57:22 power: AC Power, low power mode: 0, display: off, locked: yes, runner keeps the Mac awake: no
+2026-12-26 13:57:22 start
+native: 20 runs
+native-01-01-S4-target-counters-50: profiler 0.110%
+native-01-02-S4-unsampled: not sampled
+native-01-03-S4-fixed-segments-1000: profiler 1.488%
+Starting recording with the Time Profiler template. Attaching to: AlgorithmWorkload (19716). Time limit: 150.0 s
+Ctrl-C to stop the recording
+Reached specified time limit, ending recording...
+Recording completed. Saving output file...
+Output file saved as: native-01-04-S4-time-profiler.trace
+Finished export to the file: DARWINSCOPE/experiment-data/native/native/native-01-04-S4-time-profiler.time-profile.xml
+native-01-04-S4-time-profiler: 150267 of 150000 samples
+native-02-01-S4-target-counters-50: profiler 0.101%
+native-02-02-S4-fixed-segments-1000: profiler 1.520%
+Starting recording with the Time Profiler template. Attaching to: AlgorithmWorkload (19926). Time limit: 150.0 s
+Ctrl-C to stop the recording
+Reached specified time limit, ending recording...
+Recording completed. Saving output file...
+Output file saved as: native-02-03-S4-time-profiler.trace
+Finished export to the file: DARWINSCOPE/experiment-data/native/native/native-02-03-S4-time-profiler.time-profile.xml
+native-02-03-S4-time-profiler: 150249 of 150000 samples
+native-02-04-S4-unsampled: not sampled
+Starting recording with the Time Profiler template. Attaching to: AlgorithmWorkload (20108). Time limit: 150.0 s
+Ctrl-C to stop the recording
+Reached specified time limit, ending recording...
+Recording completed. Saving output file...
+Output file saved as: native-03-01-S4-time-profiler.trace
+Finished export to the file: DARWINSCOPE/experiment-data/native/native/native-03-01-S4-time-profiler.time-profile.xml
+native-03-01-S4-time-profiler: 150241 of 150000 samples
+native-03-02-S4-fixed-segments-1000: profiler 1.514%
+native-03-03-S4-unsampled: not sampled
+native-03-04-S4-target-counters-50: profiler 0.102%
+native-04-01-S4-target-counters-50: profiler 0.099%
+native-04-02-S4-fixed-segments-1000: profiler 1.501%
+Starting recording with the Time Profiler template. Attaching to: AlgorithmWorkload (20493). Time limit: 150.0 s
+Ctrl-C to stop the recording
+Reached specified time limit, ending recording...
+Recording completed. Saving output file...
+Output file saved as: native-04-03-S4-time-profiler.trace
+Finished export to the file: DARWINSCOPE/experiment-data/native/native/native-04-03-S4-time-profiler.time-profile.xml
+native-04-03-S4-time-profiler: 150257 of 150000 samples
+native-04-04-S4-unsampled: not sampled
+Starting recording with the Time Profiler template. Attaching to: AlgorithmWorkload (20628). Time limit: 150.0 s
+Ctrl-C to stop the recording
+Reached specified time limit, ending recording...
+Recording completed. Saving output file...
+Output file saved as: native-05-01-S4-time-profiler.trace
+Finished export to the file: DARWINSCOPE/experiment-data/native/native/native-05-01-S4-time-profiler.time-profile.xml
+native-05-01-S4-time-profiler: 150235 of 150000 samples
+native-05-02-S4-target-counters-50: profiler 0.078%
+native-05-03-S4-fixed-segments-1000: profiler 1.489%
+native-05-04-S4-unsampled: not sampled
+native: finished
+2026-12-26 15:05:56 power: AC Power, low power mode: 0, display: off, locked: yes, runner keeps the Mac awake: no
+2026-12-26 15:05:56 ended with 0
