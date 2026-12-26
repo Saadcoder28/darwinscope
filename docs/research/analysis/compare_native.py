@@ -72,11 +72,11 @@ def is_usable(run):
 
 
 def read_stage(directory):
-    """One run per planned run: the repeat if there is one."""
+    """One run per planned run: the repeat if there is one. Skips JSON files without a log."""
     runs = {}
     # By length, so that a repeat comes after the run it replaces.
     for path in sorted(directory.glob("*.json"), key=lambda p: (len(p.name), p.name)):
-        if not path.name.startswith("session-"):
+        if path.with_suffix(".log").exists():
             runs[path.name[:-len(".json")].removesuffix("-repeat")] = path
     return [(path, read_run(path)) for path in runs.values()]
 

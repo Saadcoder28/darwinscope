@@ -1,0 +1,5 @@
+condition,runs,error,error_at_notification,largest_difference_points,unattributed_percent,samples,slowdown_percent,profiler_cpu_percent,extra_system_cores,start_offset_ms
+Time Profiler,5,0.01 (0.00835 to 0.01402),0.01469 (0.009049 to 0.02185),-0.4004 (-0.5683 to -0.3121),0.453 (0.3769 to 0.6981),1.199e+05 (1.199e+05 to 1.199e+05),0.2998 (-0.8828 to 0.696),0.0184 (0.01794 to 0.02064),-0.02685 (-0.481 to 0.04574),-673 (-685 to -653)
+"DarwinScope, fixed rate",5,0.003153 (0.00183 to 0.006003),,0.07585 (-0.1901 to 0.105),0.02773 (0.0208 to 0.03554),1.154e+05 (1.154e+05 to 1.156e+05),1.395 (1.164 to 1.992),1.501 (1.488 to 1.52),-0.0417 (-0.5399 to 0.04022),
+"DarwinScope, adaptive",5,0.02173 (0.01161 to 0.03699),,-0.8785 (-1.719 to -0.4712),0.009164 (0 to 0.1766),5612 (3490 to 5936),0.6916 (-0.2591 to 1.661),0.1012 (0.07819 to 0.1098),-0.1251 (-0.2928 to 0.3765),
+no profiler,5,,,,,,,,,
