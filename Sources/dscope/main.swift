@@ -63,6 +63,7 @@ func stop(_ message: String) -> Never {
 }
 
 func megabytes(_ bytes: UInt64) -> String { String(format: "%.1f MB", Double(bytes) / 1_048_576) }
+func rate(_ bytesPerSecond: Double) -> String { String(format: "%.1f KB/s", bytesPerSecond / 1024) }
 func percent(_ fraction: Double) -> String { String(format: "%.1f%%", fraction * 100) }
 func milliseconds(_ nanoseconds: UInt64) -> String { String(format: "%.2f ms", Double(nanoseconds) / 1e6) }
 
@@ -153,6 +154,13 @@ for await snapshot in snapshots {
         }
         if let memory = snapshot.memory {
             print("  Memory \(megabytes(memory.usedBytes)) used of \(megabytes(memory.physicalBytes)), compressor \(megabytes(memory.compressorBytes)), swap \(megabytes(memory.swapUsedBytes)), pressure \(memory.pressure?.rawValue ?? "unknown")")
+        }
+        if let network = snapshot.network, let received = network.receivedBytesPerSecond, let sent = network.sentBytesPerSecond {
+            func rates(_ received: Double?, _ sent: Double?) -> String { "in \(rate(received ?? 0)) out \(rate(sent ?? 0))" }
+            print("  Network \(rates(received, sent))")
+            for interface in network.interfaces where (interface.received.bytesPerSecond ?? 0) + (interface.sent.bytesPerSecond ?? 0) > 0 {
+                print("    \(interface.name): \(rates(interface.received.bytesPerSecond, interface.sent.bytesPerSecond))\(interface.kind == .adapter ? "" : " (\(interface.kind.rawValue), not in the total)")")
+            }
         }
         let busiest = snapshot.processes
             .compactMap { process in process.metrics.value.map { (process, $0) } }
