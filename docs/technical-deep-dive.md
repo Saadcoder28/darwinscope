@@ -217,7 +217,9 @@ A false change costs a short burst of samples and starts the estimate again. It 
 
 ### Why the minimum rate is not lower
 
-The first design dropped to 10 samples per second. When a hidden change comes, the stack test needs new samples to notice it, and at 10 per second they arrive slowly. In simulation, this design gave no gain on S4. In the evaluation, the minimum was half of the baseline's rate. `dscope profile` and the app still use 10, so they may notice hidden changes later than the evaluated setup did.
+The first design dropped to 10 samples per second. When a hidden change comes, the stack test needs new samples to notice it, and at 10 per second they arrive slowly. In simulation, this design gave no gain on S4. In the evaluation, the minimum was therefore half of the baseline's rate: 25 at the middle budget of 50.
+
+`dscope profile` and the app use the same 25. One setting still differs: they aim for 200 samples for every program, while the evaluation tuned the number for each workload, from 75 to 431 at that budget. So they do not run at exactly the evaluated cost, and their accuracy was not measured.
 
 ## 9. Keeping the cost under a limit
 

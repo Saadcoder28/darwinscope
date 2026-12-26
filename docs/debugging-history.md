@@ -102,6 +102,24 @@ These matter most in a profiler, because nothing crashes. The numbers are just w
 - **Evidence:** a test that starts 50 profiles in a row fails without the fix.
 - **Lesson:** cancelling a task does not cover the case where the task has already finished its work.
 
+### A result lost because the program had ended
+
+**[#70](https://github.com/Saadcoder28/darwinscope/pull/70), 26 December 2026**
+
+- **Seen:** on an overloaded Mac, a test failed because the end of a profiled program was reported as a system error. `dscope profile` would have lost its result.
+- **Cause:** a race. A program's task disappears shortly before its exit can be seen. The profiler asked once, in between, and was told that the program had not ended.
+- **Fix:** it asks again for up to a second.
+- **Lesson:** two views of the same event in the kernel need not change at the same moment.
+
+### A tool that did not use what the study had found
+
+**[#75](https://github.com/Saadcoder28/darwinscope/pull/75), 26 December 2026**
+
+- **Seen:** while writing the documentation, we noticed that `dscope profile` and the app slowed down to 10 samples per second. The study had rejected that value and evaluated 25.
+- **Cause:** 10 was still the default in the code. The experiments always set their own value, so nothing pointed to the difference.
+- **Fix:** both use 25 now, and a test compares their settings with the evaluated ones. The published results were not affected.
+- **Lesson:** a result is only worth something to users if the product runs what was tested.
+
 ### A chart drawn at zero
 
 **[#11](https://github.com/Saadcoder28/darwinscope/pull/11), 22 December 2026**

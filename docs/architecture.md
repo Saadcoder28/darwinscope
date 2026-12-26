@@ -62,7 +62,7 @@ flowchart LR
 
 - At a fixed rate, a function's share is its share of the samples.
 - With the adaptive method, it is the policy's estimate averaged over time. Counting samples would overweight the moments just after a change, when it samples most.
-- The precision target is 200 samples and the minimum rate 10 per second for every program. The evaluation tuned the target for each workload, so its accuracy figures do not describe this setup.
+- The precision target is 200 samples and the minimum rate 25 per second for every program. That minimum is the evaluated one at the middle budget. The evaluation tuned the target for each workload, so its accuracy figures do not describe this setup.
 
 The app's `ProfileModel` runs one profile at a time and offers a fixed list, `ProfileTarget.testPrograms`, with three test programs of this repository. Quitting ends a running profile first, because a program could otherwise stay paused in the middle of a sample.
 

@@ -151,6 +151,7 @@ A package of its own. `App/Package.swift` shows the most important rule: only th
 | `ExperimentSupport/WorkloadLog.swift` | Reads what a test program logged | Skips a last line that was cut off |
 | `ExperimentSupport/NativeTools.swift` | Runs Apple's Time Profiler | Counts the samples, because an empty recording once passed as complete |
 | `ExperimentSupport/CounterExperiment.swift` | The process-counter experiment | |
+| `ExperimentSupport/OwnCost.swift` | What `dscope` and the app cost as whole processes, and whether their memory grows | Measures from outside, so drawing counts too. The rule for "growing" was fixed before the first long run |
 | `ExperimentRunner/main.swift` | The command that runs all of it | Refuses uncommitted code, and does each run in a process of its own |
 | `StackBenchmark`, `StoreBenchmark` | Cost of a stack sample and of history | |
 | `CounterCheck`, `FeasibilityChecks` | Checks of what the counters and the kernel do | They print evidence and judge nothing |
