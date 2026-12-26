@@ -33,6 +33,25 @@ swift build -c release
 - To go on after a stop, repeat the command. Finished runs are kept. What a cut-off run left behind moves to `interrupted-<time>/`.
 - `run trial <data> --tuned <file> --seconds 4 --no-wait` tries out the tools in about a minute, on seeds that no experiment uses.
 
+## What DarwinScope itself costs
+
+This is not part of the methodology and tests no hypothesis. It measures `dscope` and the app as whole processes, from outside, so collecting, storing, formatting and drawing all count.
+
+```sh
+App/Scripts/bundle.sh
+APP=App/.build/DarwinScope.app/Contents/MacOS/DarwinScope
+.build/release/ExperimentRunner own-cost <data> --app $APP               # 21 runs, about 65 minutes
+.build/release/ExperimentRunner soak <data> --app $APP --seconds 14400   # one run of 4 hours
+```
+
+- **Conditions of `own-cost`:** `dscope` every 1 s, 250 ms and 100 ms, every 1 s while saving history, and `dscope profile` on workload S4 with adaptive sampling; the app with its window in front, and hidden. Three rounds in changing order. Each run waits for a quiet Mac, then 30 s to start up, then 120 s with a reading every 5 s.
+- **`soak`** runs `dscope`, saving history, and the app side by side, with a reading every 10 s. Memory use counts as growing if its median in the last quarter exceeds that of the second quarter by more than 1 MiB and more than 2%. The first quarter does not count, because caches and charts still fill.
+- **With `--app`, a window opens and the display stays on**, because macOS does not draw a window that nobody can see. Ask the Mac's owner first. Keep the Mac unlocked and leave the window alone. Without `--app`, only `dscope` is measured, and the display may turn off.
+- **Not included:** what macOS does in other processes, above all drawing windows (WindowServer), and what stack sampling costs the sampled program. Energy is the kernel's estimate for the process.
+- Both programs save to a temporary folder that is removed after each run. The data has counters and no process names.
+
+Both write to `<data>` in a directory of their own. `<round>-<condition>.json` holds `condition`, `startedAt`, `quietReadings` and `readings`; `<condition>-<time>.readings.jsonl` of `soak` has one reading per line. A reading has the time, and since the program started: CPU time, energy, wake-ups of an idle processor and bytes written; then memory footprint, threads, open files, and the whole Mac's CPU load, memory pressure level and thermal state.
+
 ## Data
 
 Each stage has a directory in `<data>`; `verify` has one per round. All times are nanoseconds of `CLOCK_UPTIME_RAW`, which is `mach_absolute_time` in other units.
