@@ -16,10 +16,9 @@ Over a whole run of S4, how close do Time Profiler, CPU Profiler and DarwinScope
 
 | Step | Administrator rights | Prompt that may appear |
 | --- | --- | --- |
-| Read-only checks (section 4) | No | None expected |
+| Signing a copy of our test program, and read-only checks | No | None expected |
 | Recording with `xctrace` | Normally no | **A password dialog from macOS**, the first time a developer tool inspects a process after login. Apple's [`DevToolsSecurity` manual](https://www.unix.com/man-page/osx/1/DevToolsSecurity/) says that installing Xcode normally turns this off for administrators and developers |
 | | | **A privacy warning from `xctrace`**. Its [manual](https://keith.github.io/xcode-man-pages/xctrace.1.html) mentions such warnings without listing them |
-| Signing a copy of our test program, only if recording is refused | No | None expected |
 | Exporting and analyzing | No | None |
 
 Whether a prompt appears on this Mac is **unknown** until the trial. Rules for it:
@@ -29,53 +28,80 @@ Whether a prompt appears on this Mac is **unknown** until the trial. Rules for i
 - The trial does not use `--no-prompt`, which would skip the warnings unseen. The unattended session uses it only if the owner has seen the warning and agreed.
 - Record only our own test program, by process ID. Never use `--all-processes`.
 
-## 3. Preparation in the code
+## 3. The runner
 
-**One small change is needed.** `AlgorithmWorkload` stops unless our profiler launched it, so `xctrace --launch` cannot start it. A new `ExperimentRunner native` command would:
+`AlgorithmWorkload` stops unless our profiler launched it, so `xctrace --launch` cannot start it. `ExperimentRunner` therefore has two stages for this comparison, `native-trial` and `native` ([PR 56](https://github.com/Saadcoder28/darwinscope/pull/56)). For each run it:
 
-1. Wait for a quiet Mac and launch S4, both as in the evaluation.
-2. Start `xctrace` attached to that process ID, or start one of our own policies, or neither.
-3. Note the uptime when `xctrace` reports that recording has started (`--notify-tracing-started`).
-4. Record 150 s, and use the part **from 20 s to 140 s after launch**. A run whose recording started later than 20 s does not count and is repeated once.
-5. Save the program's log, the system load and the CPU time of the `xctrace` process.
+1. Waits for a quiet Mac and launches S4, both as in the evaluation. The trial skips the wait, because the owner is using the Mac.
+2. Starts `xctrace` attached to that process ID, or one of our own policies, or neither.
+3. Notes the uptime when `xctrace` reports that recording has started.
+4. Goes on for 150 s and measures the part **from 20 s to 140 s after launch**. A run whose recording did not cover that part does not count and is repeated once.
+5. Saves the program's log, the system load and the CPU time of the `xctrace` process.
 
-It needs a test and a pull request like any other change.
+`xctrace` gets no answer to a question in the terminal, but its messages are visible. Dialogs from macOS appear as usual. If `xctrace` ends without recording, the session stops with an error. So far this has been tested only with a script in place of `xctrace`.
 
-## 4. Commands
+## 4. Steps and commands
 
-**Checks first.** They only read:
+**Use a signed copy of our test program from the start.** The release build of `AlgorithmWorkload` lacks the `get-task-allow` entitlement, which lets developer tools attach. An Apple engineer names its absence as the [likely cause](https://developer.apple.com/forums/thread/681687) when Instruments is refused. Signing beforehand means the owner has to sit down only once. It changes a copy of our own program and nothing else on the Mac, and needs no certificate, password or administrator rights. Every condition uses the same copy, so the comparison stays fair.
+
+**Step 1, without the owner.** Build, copy the programs, sign one of them and check that it still works with our own profiler. This records nothing with Apple's tools:
+
+```sh
+swift build -c release
+bin=<data>/native-bin && mkdir -p $bin
+cp .build/release/{ExperimentRunner,AlgorithmWorkload,PhaseWorkload} $bin/
+cat > <data>/get-task-allow.plist <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict><key>com.apple.security.get-task-allow</key><true/></dict></plist>
+PLIST
+codesign -s - -f --entitlements <data>/get-task-allow.plist $bin/AlgorithmWorkload
+codesign -d --entitlements - $bin/AlgorithmWorkload      # must list get-task-allow
+$bin/ExperimentRunner run trial <data> --tuned Experiments/tuned.json --seconds 4 --no-wait
+```
+
+Then the checks that only read:
 
 ```sh
 DevToolsSecurity -status                    # is the password dialog turned off?
 xcodebuild -version
-xcrun xctrace list templates                # must list both templates below
-codesign -d --entitlements - AlgorithmWorkload
+xcrun xctrace list templates                # must list Time Profiler and CPU Profiler
 ```
 
-**Recording**, as started by the runner:
+**Step 2, with the owner at the Mac, after they agreed.** One recording of 30 s with each tool, on seed 9201:
 
 ```sh
-xcrun xctrace record --template 'Time Profiler' --attach <pid> --time-limit 150s \
-  --notify-tracing-started darwinscope.recording --output <run>.trace
-xcrun xctrace record --template 'CPU Profiler' --attach <pid> --time-limit 150s \
+$bin/ExperimentRunner run native-trial <data> --no-wait
+```
+
+For each recording, the runner starts this command:
+
+```sh
+xcrun xctrace record --template 'Time Profiler' --attach <pid> --time-limit 30s \
   --notify-tracing-started darwinscope.recording --output <run>.trace
 ```
 
-**Export:**
+Before the owner leaves, export both traces and check that they contain our functions:
 
 ```sh
 xcrun xctrace export --input <run>.trace --toc --output <run>.toc.xml
 xcrun xctrace export --input <run>.trace --output <run>.xml \
   --xpath '/trace-toc/run[@number="1"]/data/table[@schema="time-profile"]'
+grep -c algorithm_ <run>.xml
+du -sh <run>.trace
 ```
 
-For CPU Profiler the table should be `cpu-profile`. The table of contents confirms the names. Success is judged by whether the trace can be exported, because `xctrace` has been [reported](https://charleswiltgen.github.io/Axiom/reference/xcprof-ref) to return an error after saving a usable one.
+For CPU Profiler the table should be `cpu-profile`. The table of contents confirms the names. A trace that can be exported counts as usable, because `xctrace` has been [reported](https://charleswiltgen.github.io/Axiom/reference/xcprof-ref) to return an error after saving one.
 
-**If attaching is refused:** release builds may lack the `get-task-allow` entitlement, which lets developer tools attach. An Apple engineer names its absence as the [likely cause](https://developer.apple.com/forums/thread/681687) of such failures. Then sign a copy of our own test program, and use that copy in every condition:
+**If attaching is still refused, stop.** Report the message. Do not try other ways around it.
+
+**Step 3, with the Mac locked and unused:**
 
 ```sh
-codesign -s - -f --entitlements get-task-allow.plist <copy of AlgorithmWorkload>
+$bin/ExperimentRunner run native <data> --tuned Experiments/tuned.json
 ```
+
+Add `--no-prompt` only if the owner saw the warnings in the trial and agreed to skip them.
 
 ## 5. Runs
 
@@ -91,11 +117,12 @@ Five seeds, 1101 to 1105, which nothing has used before. Each seed runs every co
 
 | Part | Time | Owner |
 | --- | --- | --- |
-| Checks and a trial with each tool, 30 s each, on seed 9201 | About 10 minutes | **At the Mac**, for prompts |
-| 25 runs of about 3.5 minutes | About 1.5 hours | Away. Same conditions as the evaluation: mains power, screen locked, nobody using the Mac |
+| Signing, checks and a trial with our own profiler | A few minutes | Not needed |
+| Trial of Apple's tools, 30 s each, and a check of both traces | About 10 minutes | **At the Mac**, for prompts |
+| 25 runs of about 3 minutes, plus the time `xctrace` needs to save | About 1.5 hours | Away. Same conditions as the evaluation: mains power, screen locked, nobody using the Mac |
 | Export and analysis | Unknown. The trial will show | Not needed |
 
-The times are estimates. The trial also shows how large a trace is. If the 25 traces would take more than 10 GB, each one is exported and deleted before the next run.
+The times are estimates. The trial also shows how large a trace is. The runner does not export or delete traces. If the ten from Apple's tools would take more than 10 GB, it must learn to do that before step 3.
 
 ## 6. Comparing the profiles
 
