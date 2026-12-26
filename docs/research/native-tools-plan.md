@@ -12,7 +12,7 @@ Over a whole run of S4, how close do Time Profiler, CPU Profiler and DarwinScope
 
 ## 2. What needs approval
 
-**Nothing here is run until the owner has agreed to the recording.**
+**Apple's tools record nothing until the owner has agreed to it.** Step 1 in section 4 needs no agreement, because it uses only our own profiler.
 
 | Step | Administrator rights | Prompt that may appear |
 | --- | --- | --- |
