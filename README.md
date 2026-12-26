@@ -20,7 +20,7 @@ These are medians of ten paired runs per program, part of 250 controlled runs on
 | Memory usage, swap and memory pressure | Working, in the app and `dscope` |
 | Per-process CPU and memory | Working, in the app and `dscope`, for the user's own processes |
 | Per-process disk activity and power estimate | Working, in the app and `dscope --json` |
-| Network traffic per interface | Working, in `dscope`. Not in the app yet. No figures per process |
+| Network traffic per interface | Working, on the app's dashboard and in `dscope`. Not in saved history. No figures per process |
 | Thread list for one selected process | Working, in `dscope` only. Turned off in the app on live data |
 | Live charts | Working, in the app |
 | Bottleneck detection | Working, in `dscope` and on the app's Diagnostics screen: busy cores, memory pressure, growing swap, and processes with lasting CPU use, disk use or memory growth |
@@ -120,6 +120,8 @@ The app's views and state depend only on a small shared interface, not on the en
 
 The [architecture document](docs/architecture.md) covers storage, overhead budget and failure handling. The [debugging history](docs/debugging-history.md) describes the faults we found, how they were fixed and which were never explained.
 
+To understand the code, start with the [code walkthrough](docs/code-walkthrough.md), which covers every source file. The [technical deep dive](docs/technical-deep-dive.md) explains how the difficult parts work, from reading a stack to the adaptive method.
+
 ## Research
 
 The research question is whether a profiler can sample call stacks less often without losing accuracy. The method samples quickly until a profile is precise enough, slows down, and speeds up again when inexpensive process counters show a change.
@@ -191,5 +193,4 @@ GitHub Actions builds and tests the engine and the app on macOS 26 for pull requ
 
 ## Roadmap
 
-1. Network traffic in the app
-2. Later: [hardware diagnostics and automated system validation](docs/roadmap.md)
+Later: [hardware diagnostics and automated system validation](docs/roadmap.md)

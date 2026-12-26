@@ -1,6 +1,6 @@
 # DarwinScope architecture
 
-Status: describes the code on `main` as of 2026-12-26. Where the two differ, the code wins and this document gets updated. [Section 10](#10-changes-from-the-first-design) lists what changed from the design of 2026-12-22.
+Status: describes the code on `main` as of 2026-12-26. Where the two differ, the code wins and this document gets updated. [Section 10](#10-changes-from-the-first-design) lists what changed from the design of 2026-12-22. The [technical deep dive](technical-deep-dive.md) explains the mechanisms, and the [code walkthrough](code-walkthrough.md) every file.
 
 DarwinScope has two separate paths. **Monitoring** takes a snapshot of the whole system at a fixed interval, for the app and `dscope`. **Stack profiling** samples the call stacks of one program that is built to allow it, at a rate that a policy adjusts. They share the engine's system calls and clocks, but run independently.
 
@@ -196,7 +196,7 @@ There is no controlled measurement yet of what the whole app or `dscope` costs o
 
 ## 12. Known gaps
 
-- Network traffic is not in the app. History and bottleneck detection do not use network traffic.
+- Saved history and bottleneck detection do not use network traffic.
 - There is no network traffic per process. The public calls do not provide it.
 - Disk activity is given per process only.
 - Processes that start and exit between two snapshots are not seen.
