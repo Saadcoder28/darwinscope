@@ -1,0 +1,107 @@
+2026-12-26 03:06:12 power: AC Power, low power mode: 0, display: off, locked: yes, runner keeps the Mac awake: no
+2026-12-26 03:06:42 power: AC Power, low power mode: 0, display: off, locked: yes, runner keeps the Mac awake: no
+2026-12-26 03:06:42 second
+second: 80 runs
+second-01-01-S4-fixed-segments-25: profiler 0.069%
+second-01-02-S4-target-counters-25: profiler 0.064%
+second-01-03-S4-fixed-segments-100: profiler 0.194%
+second-01-04-S1-fixed-segments-100: profiler 0.170%
+second-01-05-S1-fixed-segments-25: profiler 0.061%
+second-01-06-S1-target-counters-25: profiler 0.059%
+second-01-07-S1-target-counters-100: profiler 0.170%
+second-01-08-S4-target-counters-100: profiler 0.196%
+second-02-01-S1-fixed-segments-100: profiler 0.168%
+second-02-02-S4-target-counters-100: profiler 0.177%
+second-02-03-S4-target-counters-25: profiler 0.065%
+second-02-04-S4-fixed-segments-25: profiler 0.068%
+second-02-05-S4-fixed-segments-100: profiler 0.194%
+second-02-06-S1-target-counters-100: profiler 0.184%
+second-02-07-S1-fixed-segments-25: profiler 0.060%
+second-02-08-S1-target-counters-25: profiler 0.065%
+second-03-01-S1-fixed-segments-100: profiler 0.169%
+second-03-02-S1-target-counters-100: profiler 0.166%
+second-03-03-S1-fixed-segments-25: profiler 0.060%
+second-03-04-S4-target-counters-25: profiler 0.068%
+second-03-05-S1-target-counters-25: profiler 0.058%
+second-03-06-S4-target-counters-100: profiler 0.196%
+second-03-07-S4-fixed-segments-100: profiler 0.197%
+second-03-08-S4-fixed-segments-25: profiler 0.067%
+second-04-01-S1-target-counters-100: profiler 0.156%
+second-04-02-S1-fixed-segments-100: profiler 0.166%
+second-04-03-S4-target-counters-100: profiler 0.188%
+second-04-04-S1-fixed-segments-25: profiler 0.058%
+second-04-05-S4-target-counters-25: profiler 0.059%
+second-04-06-S4-fixed-segments-100: profiler 0.196%
+second-04-07-S1-target-counters-25: profiler 0.055%
+second-04-08-S4-fixed-segments-25: profiler 0.065%
+second-05-01-S4-fixed-segments-100: profiler 0.199%
+second-05-02-S1-target-counters-100: profiler 0.156%
+second-05-03-S1-fixed-segments-25: profiler 0.059%
+second-05-04-S4-target-counters-25: profiler 0.050%
+second-05-05-S4-target-counters-100: profiler 0.141%
+second-05-06-S1-target-counters-25: profiler 0.057%
+second-05-07-S1-fixed-segments-100: profiler 0.167%
+second-05-08-S4-fixed-segments-25: profiler 0.068%
+second-06-01-S4-target-counters-100: profiler 0.188%
+second-06-02-S4-fixed-segments-100: profiler 0.197%
+second-06-03-S1-target-counters-25: profiler 0.061%
+second-06-04-S1-fixed-segments-25: profiler 0.059%
+second-06-05-S1-target-counters-100: profiler 0.166%
+second-06-06-S1-fixed-segments-100: profiler 0.172%
+second-06-07-S4-target-counters-25: profiler 0.061%
+second-06-08-S4-fixed-segments-25: profiler 0.068%
+second-07-01-S4-fixed-segments-100: profiler 0.196%
+second-07-02-S1-fixed-segments-25: profiler 0.060%
+second-07-03-S1-target-counters-25: profiler 0.058%
+second-07-04-S4-fixed-segments-25: profiler 0.066%
+second-07-05-S4-target-counters-25: profiler 0.061%
+second-07-06-S4-target-counters-100: profiler 0.191%
+second-07-07-S1-target-counters-100: profiler 0.166%
+second-07-08-S1-fixed-segments-100: profiler 0.168%
+second-08-01-S4-target-counters-100: profiler 0.178%
+second-08-02-S4-fixed-segments-100: profiler 0.196%
+second-08-03-S1-fixed-segments-100: profiler 0.167%
+second-08-04-S4-target-counters-25: profiler 0.060%
+second-08-05-S1-fixed-segments-25: profiler 0.059%
+second-08-06-S1-target-counters-100: profiler 0.190%
+second-08-07-S4-fixed-segments-25: profiler 0.066%
+second-08-08-S1-target-counters-25: profiler 0.066%
+second-09-01-S1-target-counters-100: profiler 0.178%
+second-09-02-S4-fixed-segments-100: profiler 0.192%
+second-09-03-S1-fixed-segments-25: profiler 0.059%
+second-09-04-S1-target-counters-25: profiler 0.062%
+second-09-05-S4-target-counters-25: profiler 0.058%
+second-09-06-S4-target-counters-100: profiler 0.159%
+second-09-07-S4-fixed-segments-25: profiler 0.065%
+second-09-08-S1-fixed-segments-100: profiler 0.166%
+second-10-01-S4-fixed-segments-100: profiler 0.197%
+second-10-02-S4-fixed-segments-25: profiler 0.067%
+second-10-03-S1-fixed-segments-100: profiler 0.168%
+second-10-04-S1-fixed-segments-25: profiler 0.059%
+second-10-05-S4-target-counters-25: profiler 0.056%
+second-10-06-S1-target-counters-25: profiler 0.054%
+second-10-07-S4-target-counters-100: profiler 0.166%
+second-10-08-S1-target-counters-100: profiler 0.141%
+second: finished
+2026-12-26 06:51:08 power: AC Power, low power mode: 0, display: off, locked: yes, runner keeps the Mac awake: no
+2026-12-26 06:51:08 second: finished
+2026-12-26 06:51:08 power: AC Power, low power mode: 0, display: off, locked: yes, runner keeps the Mac awake: no
+2026-12-26 06:51:08 L1
+sustained: 1 runs
+sustained-01-01-S4-target-counters-50: profiler 0.099%
+sustained: finished
+2026-12-26 07:51:51 power: AC Power, low power mode: 0, display: off, locked: yes, runner keeps the Mac awake: no
+2026-12-26 07:51:51 L1: finished
+2026-12-26 07:51:51 power: AC Power, low power mode: 0, display: off, locked: yes, runner keeps the Mac awake: no
+2026-12-26 07:51:51 C1
+C1 seed 8001: done
+C1 seed 8002: done
+C1 seed 8003: done
+2026-12-26 07:59:52 power: AC Power, low power mode: 0, display: off, locked: yes, runner keeps the Mac awake: no
+2026-12-26 07:59:52 C1: finished
+2026-12-26 07:59:52 power: AC Power, low power mode: 0, display: off, locked: yes, runner keeps the Mac awake: no
+2026-12-26 07:59:52 H3
+562 processes: reading 2.789% of a core, listing them once a second 0.477%
+2026-12-26 08:01:44 power: AC Power, low power mode: 0, display: off, locked: yes, runner keeps the Mac awake: no
+2026-12-26 08:01:44 H3: finished
+2026-12-26 08:01:44 FINISHED
