@@ -1,14 +1,14 @@
 # Related work and algorithm choice
 
-Status: draft 4, 2026-12-22. Workstream: research.
+Status: 2026-12-26. Workstream: research. Sections 4 to 7 record the design and its simulations from before the experiments. The [evaluation report](evaluation-report.md) has the measured results.
 
 ## 1. Summary
 
 - **Main study: adaptive call-stack sampling.** Sample a thread's stacks quickly until its profile is precise enough, then slow down. Start again when cheap kernel counters show that its behavior changed.
-- **Secondary experiment: process counters.** They looked so cheap to read that adaptive sampling should save almost nothing. A later trial cost far more than expected (section 7). A small experiment will test it.
+- **Secondary experiment: process counters.** They looked so cheap to read that adaptive sampling should save almost nothing. They turned out to cost far more, and the adaptive scheme that was tested did not help (section 7).
 - **The idea is not new.** Sembrant et al. (2011) already lowered the sampling rate in stable program phases and raised it at changes, in software, on Linux (section 3). The defensible contribution is narrower: use only the coarse counters that macOS gives to ordinary processes as the trigger, aim for a stated profile precision, and measure the real cost and the missed changes on Apple Silicon.
 - **Targets** are only test programs and synthetic workloads built in this repository.
-- **Evidence so far:** synthetic simulations only. The first design lowered error by 12% to 21% when most changes were visible in counters, and gave no gain when none were. A higher minimum rate gave 13% to 25% on models of the four planned workloads (section 6).
+- **Evidence:** the [evaluation](evaluation-report.md) measured 29.9% lower error on S1 and 14.0% on S4 than fixed-rate sampling with the same change detection, at equal cost. Before that, there were only synthetic simulations. In them, the first design lowered error by 12% to 21% when most changes were visible in counters, and gave no gain when none were. A higher minimum rate gave 13% to 25% on models of the four planned workloads (section 6).
 
 ## 2. Existing macOS tools
 
@@ -40,10 +40,25 @@ I did not verify how Activity Monitor or `top` schedule their sampling. Measure 
 
 - [Sherwood et al., ISCA 2003](https://cseweb.ucsd.edu/%7Ecalder/abstracts/ISCA-03-Phase.html) proposed a hardware design that classifies program phases from the share of instructions run in each code section.
 - [Nagpurkar et al., "Efficient Remote Profiling for Resource-Constrained Devices"](https://sites.cs.ucsb.edu/~ckrintz/papers/remprofTACO.pdf) used such a tracker to profile a representative piece of each new phase. They report 50% to 75% less overhead than periodic or random sampling on embedded workloads, assuming a perfect phase predictor.
-- [Sembrant et al., "Efficient Software-based Online Phase Classification"](https://scispace.com/pdf/efficient-software-based-online-phase-classification-3nh6u59hgy.pdf) (2011) is **the closest work I found**. It detects phases by sampling branches with Intel hardware counters. In stable phases it drops from 200 to as few as 25 samples per interval, and it returns to 200 at a change. It reports about 1.7% overhead.
+- [Sembrant et al., "Efficient Software-based Online Phase Classification"](https://scispace.com/pdf/efficient-software-based-online-phase-classification-3nh6u59hgy.pdf) (2011) is **the closest work I found**. It detects phases by sampling branches with Intel hardware counters. In stable phases it drops from 200 to as few as 25 samples per interval. It returns to 200 when a change is detected, and also when a predictor expects one. It reports about 1.7% overhead on average, against 2.5% at a constant 200.
 - [Zhuang et al., 2006](https://www.research.ibm.com/publications/accurate-efficient-and-adaptive-calling-context-profiling) adaptively suppressed redundant call-context profiling.
 
-What remains open here is whether counters available to an unprivileged macOS process detect changes well enough, at what real cost, and how much is lost when they miss one.
+**How DarwinScope differs from Sembrant et al.:**
+
+| | Sembrant et al. | DarwinScope |
+| --- | --- | --- |
+| Goal | Recognize phases, including ones that return | An accurate profile of the current behavior |
+| What is sampled | Branch addresses, through Intel's hardware sampling | Call stacks, by stopping a thread |
+| When the rate drops | After the first interval of a phase has been classified | After a set number of samples, chosen for precision |
+| When the rate rises | A change seen in the samples, or a predicted one | A change in instructions per cycle, or one seen in the stacks |
+| Gaps between samples | Periodic | Random |
+| What is compared | Overhead and classification quality at full and at varying rate | Profile error at equal cost |
+
+DarwinScope does not predict changes and does not recognize a phase that returns, so it samples such a phase again from the start. The two were not compared by experiment.
+
+This table rests on text extracted from the paper, not on reading the original pages. Check it against the paper before quoting it.
+
+What was open before the experiments is whether counters available to an unprivileged macOS process detect changes well enough, at what real cost, and how much is lost when they miss one.
 
 **Budget allocation across many sources** has been solved for web crawling. [Azar et al., PNAS 2018](https://www.erichorvitz.com/Crawl_1801519115.full.pdf) maximize freshness of many pages under a bandwidth limit. A [later paper](https://arxiv.org/html/2502.02430v3) adds noisy signals that a page changed, which resembles using counters as a trigger.
 
@@ -65,7 +80,7 @@ For each target thread:
 Other rules:
 
 - Randomize the gaps between samples, to avoid aliasing with periodic work.
-- Skip the stack walk when a thread used no CPU, as samply does.
+- Skip the stack walk when a thread used no CPU, as samply does. Not implemented: the test programs are busy all the time.
 - Enforce a hard CPU budget outside the policy.
 
 **Counter access.** Instructions and cycles are public per process, not per thread. The per-thread version is in a private header, so this study does not use it. A multithreaded target therefore gets one trigger for all its threads, which will blur changes. Test programs start single-threaded.
@@ -165,6 +180,6 @@ If question 1 comes out negative, report it. Question 2 is useful either way.
 
 ## 9. Before any novelty claim
 
-- Read Sembrant et al. in full first, then follow its citations. Its rate policy may be the right published baseline.
+- Check section 3 against the original pages of Sembrant et al., then follow its citations. Its rate policy may be the right published baseline.
 - Search ACM DL and IEEE Xplore for counter-triggered profiling. So far this rests on web searches only.
 - Record search terms and dates here.
