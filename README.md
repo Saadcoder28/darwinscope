@@ -1,7 +1,5 @@
 # DarwinScope
 
-[![CI](https://github.com/Saadcoder28/darwinscope/actions/workflows/ci.yml/badge.svg)](https://github.com/Saadcoder28/darwinscope/actions/workflows/ci.yml)
-
 A native system profiler and performance observability engine for macOS on Apple Silicon, written in Swift.
 
 DarwinScope reads CPU, memory and process data directly from the Darwin kernel, without root access or third-party dependencies. It treats measurement quality as a feature: it reports what each snapshot cost to collect, shows gaps as gaps, and never presents a refused reading as zero.
@@ -20,7 +18,7 @@ These are medians of ten paired runs per program, part of 250 controlled runs on
 | Memory usage, swap and memory pressure | Working, in the app and `dscope` |
 | Per-process CPU and memory | Working, in the app and `dscope`, for the user's own processes |
 | Per-process disk activity and power estimate | Working, in the app and `dscope --json` |
-| Network traffic per interface | Working, in `dscope`. Not in the app yet. No figures per process |
+| Network traffic per interface | Working, on the app's dashboard and in `dscope`. Not in saved history. No figures per process |
 | Thread list for one selected process | Working, in `dscope` only. Turned off in the app on live data |
 | Live charts | Working, in the app |
 | Bottleneck detection | Working, in `dscope` and on the app's Diagnostics screen: busy cores, memory pressure, growing swap, and processes with lasting CPU use, disk use or memory growth |
@@ -29,6 +27,7 @@ These are medians of ten paired runs per program, part of 250 controlled runs on
 | Call-stack sampling | Working, with `dscope profile`, for programs that are built to hand over access to themselves. The app's Profile screen offers this repository's three test programs |
 | Adaptive sampling | Working, the default of `dscope profile` and the app's Profile screen. Evaluated on our own test programs |
 | Controlled experiments | Done: 250 runs, a one-hour run, a process-counter experiment and a comparison with Apple's Time Profiler |
+| Own cost | Measured at one snapshot per second: `dscope` uses 0.8% of a core and about 5 MiB, the app 3.6% to 7.3% of a core. Measured before the latest two fixes. [All figures](docs/architecture.md#7-what-measuring-costs) |
 
 ## Quick start
 
@@ -66,6 +65,7 @@ Your own program can be profiled by path if it links the `CDarwinShim` library a
 ```sh
 App/Scripts/swift.sh run DarwinScope                 # live data
 App/Scripts/swift.sh run DarwinScope --sample-data   # invented data, for screenshots and demos
+App/Scripts/swift.sh run DarwinScope --screen profile   # open on another screen
 App/Scripts/bundle.sh                                # build App/.build/DarwinScope.app
 ```
 
@@ -115,10 +115,12 @@ The app's views and state depend only on a small shared interface, not on the en
 - **One call for most process data.** `proc_pid_rusage` supplies CPU time, memory, disk activity and energy without special permission for the user's own processes.
 - **A process is its PID plus its start time**, because macOS reuses PIDs.
 - **Rates use measured time**, not the requested interval.
-- **Bounded memory.** A slow consumer loses the oldest snapshots, and the loss is visible in the sequence numbers.
+- **Bounded queues.** A slow consumer loses the oldest snapshots, and the loss is visible in the sequence numbers.
 - **Undocumented kernel limits are respected.** For example, macOS limits how often third-party apps get fresh memory statistics, so DarwinScope reads them about once a second.
 
 The [architecture document](docs/architecture.md) covers storage, overhead budget and failure handling. The [debugging history](docs/debugging-history.md) describes the faults we found, how they were fixed and which were never explained.
+
+To understand the code, start with the [code walkthrough](docs/code-walkthrough.md), which covers every source file. The [technical deep dive](docs/technical-deep-dive.md) explains how the difficult parts work, from reading a stack to the adaptive method.
 
 ## Research
 
@@ -160,7 +162,7 @@ scripts/test.sh             # engine and shared interface
 App/Scripts/swift.sh test   # app
 ```
 
-GitHub Actions builds and tests the engine and the app on macOS 26 for pull requests that change code.
+GitHub Actions builds and tests the engine and the app on macOS 26 for pull requests that change code. It skips the engine's own tests when only the app changes, and does not run again after a merge.
 
 ## Privacy and security
 
@@ -182,14 +184,15 @@ GitHub Actions builds and tests the engine and the app on macOS 26 for pull requ
 - `dscope profile` and the Profile screen differ from the evaluated setup: they use one general precision target and tell apart every function, so the measured accuracy may not carry over.
 - They count waiting as time too, so a function that sleeps can come out on top.
 - Swift function names are readable on macOS 27 with Swift 6.4 or later. Elsewhere they stay in the compiler's encoded form.
-- The Profile screen has been tested with the real engine and drawn offscreen, but not yet used by hand in a window.
+- Network rates have not been compared with another tool. The byte counters were checked by sending a known amount over loopback.
 - Traffic of a virtual machine with a network adapter of its own can be counted twice in the network total.
 - Bottleneck limits are judgement, not measured. High use can be real work, such as a build, and the rules cannot tell the difference.
-- The app has not been tested by listening with VoiceOver. Its controls have accessibility names, but the Export button's new name has not been confirmed in the running app.
+- The app has not been tested by listening with VoiceOver. Its controls have accessibility names.
 - In one of three tries by hand, "Show Process" on the Diagnostics screen opened the wrong finding. The cause is not known.
 - Saving a report has been tried only in the folder that the save panel opens on.
+- The app's memory grew from 140 to 164 MiB within a four-hour run. The likely cause is fixed, but no long run has confirmed it yet.
+- `dscope --save` wrote about 1.5 GB to disk in four hours. It now writes less often, about a third as much in a simulation. A crash can lose up to a minute of history.
 
 ## Roadmap
 
-1. Network traffic in the app
-2. Later: [hardware diagnostics and automated system validation](docs/roadmap.md)
+Later: [hardware diagnostics and automated system validation](docs/roadmap.md)

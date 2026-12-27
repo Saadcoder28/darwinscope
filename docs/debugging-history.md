@@ -92,6 +92,16 @@ These matter most in a profiler, because nothing crashes. The numbers are just w
 - **Cause:** output to a file is collected in large blocks, and the last block was lost.
 - **Fix:** each line is written as soon as it is complete. There is no automatic test for this.
 
+### History that wrote far more than it stored
+
+**[#78](https://github.com/Saadcoder28/darwinscope/pull/78), 27 December 2026**
+
+- **Seen:** `dscope --save` wrote about 1.5 GB to disk in the four-hour run.
+- **Cause:** it wrote every 10 s, and each write changes a page for every process and metric, however few values are new.
+- **Fix:** it writes once a minute. The same history is kept, but a crash can lose up to a minute.
+- **Evidence:** in four simulated hours, 185 MiB per hour instead of 547, with a database of 15 MiB both times. The real run has not been repeated.
+- **Lesson:** the size of a database does not show how much is written to it.
+
 ### The end of one profile that failed the next
 
 **[#68](https://github.com/Saadcoder28/darwinscope/pull/68), 26 December 2026**
@@ -102,11 +112,41 @@ These matter most in a profiler, because nothing crashes. The numbers are just w
 - **Evidence:** a test that starts 50 profiles in a row fails without the fix.
 - **Lesson:** cancelling a task does not cover the case where the task has already finished its work.
 
+### A result lost because the program had ended
+
+**[#70](https://github.com/Saadcoder28/darwinscope/pull/70), 26 December 2026**
+
+- **Seen:** on an overloaded Mac, a test failed because the end of a profiled program was reported as a system error. `dscope profile` would have lost its result.
+- **Cause:** a race. A program's task disappears shortly before its exit can be seen. The profiler asked once, in between, and was told that the program had not ended.
+- **Fix:** it asks again for up to a second.
+- **Lesson:** two views of the same event in the kernel need not change at the same moment.
+
+### A tool that did not use what the study had found
+
+**[#75](https://github.com/Saadcoder28/darwinscope/pull/75), 26 December 2026**
+
+- **Seen:** while writing the documentation, we noticed that `dscope profile` and the app slowed down to 10 samples per second. The study had rejected that value and evaluated 25.
+- **Cause:** 10 was still the default in the code. The experiments always set their own value, so nothing pointed to the difference.
+- **Fix:** both use 25 now, and a test compares their settings with the evaluated ones. The published results were not affected.
+- **Lesson:** a result is only worth something to users if the product runs what was tested.
+
 ### A chart drawn at zero
 
 **[#11](https://github.com/Saadcoder28/darwinscope/pull/11), 22 December 2026**
 
 The memory chart was drawn as a line at zero. This was found by looking at the images that the tests draw, and a test now covers it. Drawing without an error does not mean drawing the right thing.
+
+## Still open
+
+### An app whose memory grows
+
+**[#77](https://github.com/Saadcoder28/darwinscope/pull/77), 27 December 2026**
+
+- **Seen:** in a four-hour run on 26 December, the app's memory rose from 139.6 to 163.5 MiB between the first and the last third of the time after settling.
+- **Likely cause:** the time labels of the charts. Their axis values were dates, so every update brought new ones, and the chart library seems to keep the label of each.
+- **Fix:** the charts use positions from 0 to 1, which stay the same, and write the times as text.
+- **Evidence so far:** in a test without a visible window, the dashboard's heap after 4,000 updates was 718.5 MiB before and 14.4 MiB after. That test grew far faster than the app did, so only another long run can show whether this was the cause in the app.
+- **Lesson:** the app's own buffers all have limits, and its memory still grew. Limits in our code say nothing about what a library keeps.
 
 ## Never fully explained
 

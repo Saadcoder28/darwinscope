@@ -1,6 +1,6 @@
 # DarwinScope architecture
 
-Status: describes the code on `main` as of 2026-12-26. Where the two differ, the code wins and this document gets updated. [Section 10](#10-changes-from-the-first-design) lists what changed from the design of 2026-12-22.
+Status: describes the code on `main` as of 2026-12-26. Where the two differ, the code wins and this document gets updated. [Section 10](#10-changes-from-the-first-design) lists what changed from the design of 2026-12-22. The [technical deep dive](technical-deep-dive.md) explains the mechanisms, and the [code walkthrough](code-walkthrough.md) every file.
 
 DarwinScope has two separate paths. **Monitoring** takes a snapshot of the whole system at a fixed interval, for the app and `dscope`. **Stack profiling** samples the call stacks of one program that is built to allow it, at a rate that a policy adjusts. They share the engine's system calls and clocks, but run independently.
 
@@ -62,7 +62,7 @@ flowchart LR
 
 - At a fixed rate, a function's share is its share of the samples.
 - With the adaptive method, it is the policy's estimate averaged over time. Counting samples would overweight the moments just after a change, when it samples most.
-- The precision target is 200 samples and the minimum rate 10 per second for every program. The evaluation tuned the target for each workload, so its accuracy figures do not describe this setup.
+- The precision target is 200 samples and the minimum rate 25 per second for every program. That minimum is the evaluated one at the middle budget. The evaluation tuned the target for each workload, so its accuracy figures do not describe this setup.
 
 The app's `ProfileModel` runs one profile at a time and offers a fixed list, `ProfileTarget.testPrograms`, with three test programs of this repository. Quitting ends a running profile first, because a program could otherwise stay paused in the middle of a sample.
 
@@ -128,7 +128,7 @@ Collection makes blocking system calls on Swift's shared thread pool. Stack prof
 - **Every resolution is built from the snapshots themselves**, not from the next finer one.
 - **Missing time stays missing.** Charts break the line, and stored summaries show that less time was covered.
 - **The store records the 10 largest processes by CPU and by memory** per period. The app sets this to zero and saves no processes.
-- **Writes are grouped**, one transaction every 10 s. A crash can lose that much, plus the periods still being filled.
+- **Writes are grouped**, one transaction a minute. A crash can lose that much, plus the periods still being filled. `dscope --history`, used while another `dscope` records, can miss the last minute.
 - **If the disk cannot be written,** finished periods wait in memory, up to 200. After that the oldest are dropped and counted.
 - The database uses the system's SQLite with a write-ahead log. Its schema has a version, and a newer or foreign file is refused.
 
@@ -138,7 +138,35 @@ Collection makes blocking system calls on Swift's shared thread pool. Stack prof
 - **Every profiling window reports the CPU time of the profiling thread.** `BudgetGuard` uses it.
 - **Drawing the app is not included** in the figure that the app shows. Neither is the effect on the profiled program, which the experiments measured.
 
-There is no controlled measurement yet of what the whole app or `dscope` costs over a longer time. Only stack profiling has one, in the [evaluation report](research/evaluation-report.md).
+**The whole programs were measured from outside** on 26 December 2026, on the development Mac, on mains power. Each figure is the median of three runs of two minutes, with the lowest and highest. Power is what macOS attributes to the process itself. **All figures in this section come from the build before the two fixes below**, and have not been measured again:
+
+| Program | CPU, % of one core | Power, mW | Memory, MiB |
+| --- | --- | --- | --- |
+| `dscope`, every second | 0.80 (0.78 to 0.82) | 1.12 (1.04 to 1.14) | 4.6 (4.1 to 4.7) |
+| `dscope`, every 250 ms | 3.12 (2.93 to 3.16) | 4.44 (4.19 to 4.48) | 4.4 (4.3 to 4.6) |
+| `dscope`, every 100 ms | 7.37 (6.93 to 7.46) | 9.87 (9.44 to 10.03) | 4.2 (4.0 to 4.4) |
+| `dscope --save`, every second | 0.97 (0.93 to 1.01) | 2.22 (1.96 to 2.45) | 5.6 (5.5 to 5.7) |
+| `dscope profile`, adaptive | 0.12 (0.12 to 0.12) | 4.63 (4.54 to 4.71) | 2.8 (2.8 to 2.8) |
+| App, overview open | 3.59 (3.55 to 3.61) | 32.5 (31.8 to 33.4) | 97 (97 to 100) |
+| App, process list open | 7.26 (7.24 to 7.40) | 147 (140 to 152) | 106 (98 to 107) |
+| App, hidden | 6.70 (6.69 to 7.13) | 20.3 (19.0 to 20.4) | 103 (102 to 112) |
+
+- **The hidden app used more CPU time than the visible one, but less energy.** This is not explained. Slower cores would fit, but nobody has checked.
+- **Reading more often costs almost in proportion.** At 100 ms, `dscope` takes 7% of a core.
+
+**A four-hour run** followed, with `dscope --save` and the app's overview, both at one snapshot per second. After 75 minutes for buffers to fill, the median memory of the first and the last third is compared. This rule was set beforehand.
+
+| Program | First third | Last third |
+| --- | --- | --- |
+| `dscope --save` | 5.3 MiB | 5.3 MiB |
+| App, overview open | 139.6 MiB | 163.5 MiB |
+
+It found two problems:
+
+- **The app's memory grows. This stays open until a long run confirms the fix.** The likely cause is the time labels of the charts, which piled up in memory with every update. [#77](https://github.com/Saadcoder28/darwinscope/pull/77) changes them: in a test without a visible window, the dashboard's heap after 4,000 updates was 718.5 MiB before and 14.4 MiB after. The app grew far more slowly than that test, so the labels are not proven to be the cause there.
+- **`dscope --save` wrote about 1.5 GB to disk** in the four hours. It wrote every 10 s, and each write changes a page for every process and metric. Since [#78](https://github.com/Saadcoder28/darwinscope/pull/78) it writes once a minute. In four simulated hours, that was 185 MiB per hour instead of 547. The real run has not been repeated.
+
+Work that macOS does for a program in other processes, such as putting windows on the screen, is not included. What stack profiling costs is in the [evaluation report](research/evaluation-report.md).
 
 ## 8. Failure handling
 
@@ -174,7 +202,7 @@ There is no controlled measurement yet of what the whole app or `dscope` costs o
 | Policies might also set the rate for process counters | Policies are used for stacks only | The [experiment](research/evaluation-report.md) confirmed this: an adaptive way of reading counters was 6% to 8% less accurate than a fixed interval |
 | `OverheadMeter`, with the cost of each collector | Cost per snapshot and per profiling window | The cost of a single collector is not visible |
 | A budget limit for all collection | A limit for stack profiling only | At very short intervals, nothing limits what snapshots cost |
-| Ring buffers and a byte limit in the store | Ring buffers in the app, limited by count | Memory grows with the number of running processes, but not with time |
+| Ring buffers and a byte limit in the store | Ring buffers in the app, limited by count | The buffers grow with the number of running processes, but not with time. The app's memory as a whole does grow, see [section 7](#7-what-measuring-costs) |
 | Preview before saving a report | No preview. Names are left out by default | A user who includes names does not see them before saving |
 
 ## 11. Decisions
@@ -196,7 +224,7 @@ There is no controlled measurement yet of what the whole app or `dscope` costs o
 
 ## 12. Known gaps
 
-- Network traffic is not in the app. History and bottleneck detection do not use network traffic.
+- Saved history and bottleneck detection do not use network traffic.
 - There is no network traffic per process. The public calls do not provide it.
 - Disk activity is given per process only.
 - Processes that start and exit between two snapshots are not seen.
