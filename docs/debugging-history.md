@@ -99,7 +99,7 @@ These matter most in a profiler, because nothing crashes. The numbers are just w
 - **Seen:** `dscope --save` wrote about 1.5 GB to disk in the four-hour run.
 - **Cause:** it wrote every 10 s, and each write changes a page for every process and metric, however few values are new.
 - **Fix:** it writes once a minute. The same history is kept, but a crash can lose up to a minute.
-- **Evidence:** in four simulated hours, 185 MiB per hour instead of 547, with a database of 15 MiB both times. The real run has not been repeated.
+- **Evidence:** a second four-hour run wrote 0.59 GB instead of 1.55, 62% less. A simulation had predicted a cut of 66%.
 - **Lesson:** the size of a database does not show how much is written to it.
 
 ### The end of one profile that failed the next
@@ -138,15 +138,17 @@ The memory chart was drawn as a line at zero. This was found by looking at the i
 
 ## Still open
 
-### An app whose memory grows
+### A fix that passed the test and failed the real check
 
 **[#77](https://github.com/Saadcoder28/darwinscope/pull/77), 27 December 2026**
 
-- **Seen:** in a four-hour run on 26 December, the app's memory rose from 139.6 to 163.5 MiB between the first and the last third of the time after settling.
-- **Likely cause:** the time labels of the charts. Their axis values were dates, so every update brought new ones, and the chart library seems to keep the label of each.
-- **Fix:** the charts use positions from 0 to 1, which stay the same, and write the times as text.
-- **Evidence so far:** in a test without a visible window, the dashboard's heap after 4,000 updates was 718.5 MiB before and 14.4 MiB after. That test grew far faster than the app did, so only another long run can show whether this was the cause in the app.
-- **Lesson:** the app's own buffers all have limits, and its memory still grew. Limits in our code say nothing about what a library keeps.
+- **Seen:** in a four-hour run on 26 December, the app's memory grew by 12.5 MiB an hour after the first hour.
+- **Suspected:** the time labels of the charts. Their axis values were dates, so every update brought new ones, and the chart library seemed to keep the label of each.
+- **Change:** the charts use positions from 0 to 1, which stay the same, and write the times as text.
+- **In the test:** without a visible window, the dashboard's heap after 4,000 updates was 718.5 MiB before and 14.4 MiB after.
+- **In the real app:** another four-hour run grew by 15.2 MiB an hour. With one run each, this does not mean that it got worse. It does mean that the growth has another cause, about 4 KiB for each update, and that cause is not known.
+- **A sign that was there:** the test grew far faster than the app did. It showed a real fault, but not the one we were looking for.
+- **Lesson:** a test that reproduces a symptom need not reproduce its cause. The change was called a likely fix until the real app had been measured, and the measurement said no.
 
 ## Never fully explained
 
