@@ -78,6 +78,15 @@ import Testing
         )
     }
 
+    /// A new chart has one reading, so one time to show and only a dot to draw.
+    @Test func chartOfOneMoment() throws {
+        let point = TimePoint(id: 0, x: Date(timeIntervalSince1970: 1_800_000_000), y: 0.4, segment: 0)
+        try render(
+            TimeSeriesChart(name: "CPU", points: [point], yDomain: 0...1, format: { Format.percent($0) }).padding(),
+            name: "chart-moment", appearance: .light, size: CGSize(width: 480, height: 220)
+        )
+    }
+
     @Test func interfacesKeepTheirPlaces() {
         func interface(_ name: String, total: UInt64, rate: Double) -> NetworkInterface {
             let traffic = NetworkInterface.Traffic(bytes: total, packets: 1, bytesPerSecond: rate, packetsPerSecond: 1)

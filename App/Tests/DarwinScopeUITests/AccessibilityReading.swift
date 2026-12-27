@@ -22,7 +22,10 @@ struct ExposedElement {
         return object.responds(to: selector) ? object.perform(selector)?.takeUnretainedValue() : nil
     }
     let frame = (element as? NSAccessibilityElementProtocol)?.accessibilityFrame() ?? .null
-    let own = ["accessibilityLabel", "accessibilityTitle", "accessibilityValue"].compactMap { property in
+    let properties = [
+        "accessibilityLabel", "accessibilityTitle", "accessibilityValue", "accessibilityValueDescription",
+    ]
+    let own = properties.compactMap { property in
         read(property).flatMap { ($0 as? NSAttributedString)?.string ?? $0 as? String }
     }.map { ExposedElement(name: $0, frame: frame) }
     return own + ((read("accessibilityChildren") as? [Any]) ?? []).flatMap { collect($0) }

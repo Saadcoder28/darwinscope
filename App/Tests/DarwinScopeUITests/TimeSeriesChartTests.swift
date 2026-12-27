@@ -45,6 +45,24 @@ import Testing
     }
 }
 
+/// The labels around the plot are views, and VoiceOver should not stop at each of them.
+@MainActor @Suite struct ChartAccessibilityTests {
+    @Test func aChartIsOneElementWithASummary() {
+        let points = [0.2, 0.6, 0.4].enumerated().map {
+            TimePoint(id: $0.offset, x: Date(timeIntervalSince1970: Double($0.offset)), y: $0.element, segment: 0)
+        }
+        let host = NSHostingView(rootView: TimeSeriesChart(
+            name: "CPU", points: points, yDomain: 0...1, format: { Format.percent($0, digits: 0) }
+        ))
+        host.frame = CGRect(x: 0, y: 0, width: 480, height: 200)
+        let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        let expected = ["CPU over time", "Latest 40%, lowest 20%, highest 60%"]
+        #expect(waitUntil { exposedElements(in: host).map(\.name).filter { !$0.isEmpty } == expected })
+    }
+}
+
 /// Prints how much memory live charts gather. Opt-in, because other tests in the same
 /// process allocate too. The value is the number of updates:
 ///

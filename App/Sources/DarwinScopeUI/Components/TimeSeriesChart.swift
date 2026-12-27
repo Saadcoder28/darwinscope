@@ -22,6 +22,9 @@ struct TimeSeriesChart: View {
     /// More points than this cannot be told apart at the widths the app draws.
     static let maximumDrawnPoints = 600
 
+    /// From the top of the plot, 1, to its bottom.
+    private static let gridPositions = [1, 0.75, 0.5, 0.25, 0]
+
     /// The time under the pointer.
     @State var hoverDate: Date?
 
@@ -34,9 +37,66 @@ struct TimeSeriesChart: View {
         }
     }
 
+    /// The labels and grid lines are views of our own. With the axes of Swift Charts, a chart in a
+    /// shown window kept a little memory for good with every update.
     private var chart: some View {
         let axis = TimeAxis(points)
         let scale = ValueScale(yDomain)
+        return Grid(horizontalSpacing: 5, verticalSpacing: 4) {
+            GridRow {
+                valueLabels(scale)
+                plot(axis, scale).background { gridLines }
+            }
+            GridRow {
+                Color.clear.frame(width: 0, height: 0)
+                timeLabels(axis)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(name) over time")
+        .accessibilityValue(summary)
+    }
+
+    /// Without height of their own, so that each label is centered on its grid line.
+    private func valueLabels(_ scale: ValueScale) -> some View {
+        VStack(alignment: .trailing, spacing: 0) {
+            ForEach(Self.gridPositions, id: \.self) { position in
+                if position < 1 { Spacer(minLength: 0) }
+                Text(format(scale.value(at: position)))
+                    .font(.subheadline).monospacedDigit().foregroundStyle(Theme.secondaryInk)
+                    .lineLimit(1).fixedSize().frame(height: 0)
+            }
+        }
+    }
+
+    private var gridLines: some View {
+        VStack(spacing: 0) {
+            ForEach(Self.gridPositions, id: \.self) { position in
+                if position < 1 { Spacer(minLength: 0) }
+                Rectangle().fill(Theme.grid).frame(height: 0.5).frame(height: 0)
+            }
+        }
+    }
+
+    /// Start, middle and end, none of them beyond the plot.
+    private func timeLabels(_ axis: TimeAxis) -> some View {
+        ZStack {
+            timeLabel(axis, at: 0, .leading)
+            if !axis.isInstant {
+                if !isCompact { timeLabel(axis, at: 0.5, .center) }
+                timeLabel(axis, at: 1, .trailing)
+            }
+        }
+        .padding(.horizontal, 4)
+    }
+
+    private func timeLabel(_ axis: TimeAxis, at position: Double, _ alignment: Alignment) -> some View {
+        Text(axis.date(at: position), format: timeFormat)
+            .font(.subheadline).foregroundStyle(Theme.secondaryInk).lineLimit(1)
+            .frame(maxWidth: .infinity, alignment: alignment)
+    }
+
+    private func plot(_ axis: TimeAxis, _ scale: ValueScale) -> some View {
         let drawn = Downsampling.minMax(points, limit: drawnPoints).map { point in
             ChartPoint(
                 id: point.id, x: axis.position(of: point.x), y: scale.position(of: point.y), segment: point.segment
@@ -82,32 +142,8 @@ struct TimeSeriesChart: View {
             get: { hoverDate.map(axis.position(of:)) }, set: { hoverDate = $0.map(axis.date(at:)) }
         ))
         .chartLegend(.hidden)
-        .chartYAxis {
-            AxisMarks(position: .leading, values: [0, 0.25, 0.5, 0.75, 1]) { value in
-                AxisGridLine().foregroundStyle(Theme.grid)
-                AxisValueLabel {
-                    if let position = value.as(Double.self) {
-                        Text(format(scale.value(at: position))).monospacedDigit().foregroundStyle(Theme.secondaryInk)
-                    }
-                }
-            }
-        }
-        .chartXAxis {
-            // Start, middle and end, each anchored inward so that no label leaves the plot.
-            AxisMarks(values: axis.isInstant ? [0] : (isCompact ? [0, 1] : [0, 0.5, 1])) { value in
-                AxisValueLabel(
-                    anchor: value.index == 0 ? .topLeading
-                        : (value.index == value.count - 1 ? .topTrailing : .top)
-                ) {
-                    if let position = value.as(Double.self) {
-                        Text(axis.date(at: position), format: timeFormat).foregroundStyle(Theme.secondaryInk)
-                    }
-                }
-            }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(name) over time")
-        .accessibilityValue(summary)
+        .chartXAxis(.hidden)
+        .chartYAxis(.hidden)
     }
 
     private var timeFormat: Date.FormatStyle {
@@ -138,9 +174,9 @@ struct TimeSeriesChart: View {
     }
 }
 
-/// Times as positions from 0, the first point, to 1, the last one. Swift Charts seems to keep the
-/// label of every axis value it has ever shown. A live chart whose axis values are dates has new
-/// ones with every update, and these stay the same.
+/// Times as positions from 0, the first point, to 1, the last one. Swift Charts keeps some memory
+/// for good each time a scale changes. The dates in a live chart change with every update, and
+/// these positions always run from 0 to 1.
 struct TimeAxis {
     private let start: Date
     private let span: TimeInterval
@@ -158,8 +194,8 @@ struct TimeAxis {
     func date(at position: Double) -> Date { start.addingTimeInterval(position * span) }
 }
 
-/// Values as positions from 0, the bottom of the plot, to 1, its top. For the same reason as in
-/// `TimeAxis`: a change of the scale would add axis values that Swift Charts seems to keep.
+/// Values as positions from 0, the bottom of the plot, to 1, its top, for the same reason as in
+/// `TimeAxis`.
 struct ValueScale {
     private let lowest: Double
     private let span: Double
