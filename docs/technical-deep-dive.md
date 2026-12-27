@@ -276,7 +276,7 @@ mean    = mean + (value - mean) × t / covered
 
 **The same period can arrive twice**, after a restart for example. `INSERT … ON CONFLICT DO UPDATE` merges the two inside the database, with the same formula.
 
-**SQLite runs with a write-ahead log and `synchronous = NORMAL`.** A power cut can lose the last few writes but not damage the file. Rows are written every 10 s in one transaction, because each transaction costs a lot more than a row.
+**SQLite runs with a write-ahead log and `synchronous = NORMAL`.** A power cut can lose the last few writes but not damage the file. Rows are written once a minute in one transaction. Each write changes a page for every process and metric, however few values are new, so writing every 10 s wrote three times as much in a simulation. The price is that a crash can lose up to a minute, plus the periods still being filled.
 
 **The file is private from the first moment.** It is created with mode 0600 before SQLite opens it. SQLite gives its extra files the same mode.
 

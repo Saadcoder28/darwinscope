@@ -92,6 +92,16 @@ These matter most in a profiler, because nothing crashes. The numbers are just w
 - **Cause:** output to a file is collected in large blocks, and the last block was lost.
 - **Fix:** each line is written as soon as it is complete. There is no automatic test for this.
 
+### History that wrote far more than it stored
+
+**[#78](https://github.com/Saadcoder28/darwinscope/pull/78), 27 December 2026**
+
+- **Seen:** `dscope --save` wrote about 1.5 GB to disk in the four-hour run.
+- **Cause:** it wrote every 10 s, and each write changes a page for every process and metric, however few values are new.
+- **Fix:** it writes once a minute. The same history is kept, but a crash can lose up to a minute.
+- **Evidence:** in four simulated hours, 185 MiB per hour instead of 547, with a database of 15 MiB both times. The real run has not been repeated.
+- **Lesson:** the size of a database does not show how much is written to it.
+
 ### The end of one profile that failed the next
 
 **[#68](https://github.com/Saadcoder28/darwinscope/pull/68), 26 December 2026**
@@ -128,12 +138,15 @@ The memory chart was drawn as a line at zero. This was found by looking at the i
 
 ## Still open
 
-Both were found on 26 December 2026 by a four-hour run of the finished programs. The [architecture document](architecture.md#7-what-measuring-costs) has the figures.
+### An app whose memory grows
 
-- **The app's memory grows**, from 139.6 to 163.5 MiB between the first and the last third of the time after settling. A test shows that the chart library keeps the text of every axis label. The app grows much more slowly than that test, so this is a suspect and not a proven cause.
-- **`dscope --save` writes about 1.5 GB in four hours.** The cause has not been established.
+**[#77](https://github.com/Saadcoder28/darwinscope/pull/77), 27 December 2026**
 
-**Lesson so far:** the app's buffers all have limits, and its memory still grows. Limits in our own code say nothing about what a library keeps. Only a long run of the whole program shows it.
+- **Seen:** in a four-hour run on 26 December, the app's memory rose from 139.6 to 163.5 MiB between the first and the last third of the time after settling.
+- **Likely cause:** the time labels of the charts. Their axis values were dates, so every update brought new ones, and the chart library seems to keep the label of each.
+- **Fix:** the charts use positions from 0 to 1, which stay the same, and write the times as text.
+- **Evidence so far:** in a test without a visible window, the dashboard's heap after 4,000 updates was 718.5 MiB before and 14.4 MiB after. That test grew far faster than the app did, so only another long run can show whether this was the cause in the app.
+- **Lesson:** the app's own buffers all have limits, and its memory still grew. Limits in our code say nothing about what a library keeps.
 
 ## Never fully explained
 

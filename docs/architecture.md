@@ -128,7 +128,7 @@ Collection makes blocking system calls on Swift's shared thread pool. Stack prof
 - **Every resolution is built from the snapshots themselves**, not from the next finer one.
 - **Missing time stays missing.** Charts break the line, and stored summaries show that less time was covered.
 - **The store records the 10 largest processes by CPU and by memory** per period. The app sets this to zero and saves no processes.
-- **Writes are grouped**, one transaction every 10 s. A crash can lose that much, plus the periods still being filled.
+- **Writes are grouped**, one transaction a minute. A crash can lose that much, plus the periods still being filled. `dscope --history`, used while another `dscope` records, can miss the last minute.
 - **If the disk cannot be written,** finished periods wait in memory, up to 200. After that the oldest are dropped and counted.
 - The database uses the system's SQLite with a write-ahead log. Its schema has a version, and a newer or foreign file is refused.
 
@@ -138,7 +138,7 @@ Collection makes blocking system calls on Swift's shared thread pool. Stack prof
 - **Every profiling window reports the CPU time of the profiling thread.** `BudgetGuard` uses it.
 - **Drawing the app is not included** in the figure that the app shows. Neither is the effect on the profiled program, which the experiments measured.
 
-**The whole programs were measured from outside** on 26 December 2026, on the development Mac, on mains power. Each figure is the median of three runs of two minutes, with the lowest and highest. Power is what macOS attributes to the process itself:
+**The whole programs were measured from outside** on 26 December 2026, on the development Mac, on mains power. Each figure is the median of three runs of two minutes, with the lowest and highest. Power is what macOS attributes to the process itself. **All figures in this section come from the build before the two fixes below**, and have not been measured again:
 
 | Program | CPU, % of one core | Power, mW | Memory, MiB |
 | --- | --- | --- | --- |
@@ -161,10 +161,10 @@ Collection makes blocking system calls on Swift's shared thread pool. Stack prof
 | `dscope --save` | 5.3 MiB | 5.3 MiB |
 | App, overview open | 139.6 MiB | 163.5 MiB |
 
-It found two problems, both open:
+It found two problems:
 
-- **The app's memory grows.** The strongest suspect is the chart library's axis labels (`AxisValueLabel` in `TimeSeriesChart.swift`): in a test, the text of every label stayed in memory. This is not proven to be the cause. The test grew by about 45 KiB for each update of a chart, the app only by about 3 KiB for each update of all charts.
-- **`dscope --save` writes a lot:** about 1.5 GB to disk in the four hours.
+- **The app's memory grows. This stays open until a long run confirms the fix.** The likely cause is the time labels of the charts, which piled up in memory with every update. [#77](https://github.com/Saadcoder28/darwinscope/pull/77) changes them: in a test without a visible window, the dashboard's heap after 4,000 updates was 718.5 MiB before and 14.4 MiB after. The app grew far more slowly than that test, so the labels are not proven to be the cause there.
+- **`dscope --save` wrote about 1.5 GB to disk** in the four hours. It wrote every 10 s, and each write changes a page for every process and metric. Since [#78](https://github.com/Saadcoder28/darwinscope/pull/78) it writes once a minute. In four simulated hours, that was 185 MiB per hour instead of 547. The real run has not been repeated.
 
 Work that macOS does for a program in other processes, such as putting windows on the screen, is not included. What stack profiling costs is in the [evaluation report](research/evaluation-report.md).
 
