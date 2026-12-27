@@ -1,0 +1,29 @@
+2026-12-26 17:29:08 own-cost, try 1
+01-dscope-1s: 0.78% of a core, 1.0 mW, 0.8 wake-ups/s, 4.7 MB
+01-dscope-250ms: 3.12% of a core, 4.4 mW, 3.5 wake-ups/s, 4.6 MB
+01-dscope-100ms: 6.93% of a core, 9.4 mW, 8.8 wake-ups/s, 4.4 MB
+01-dscope-saving: 0.93% of a core, 2.4 mW, 0.7 wake-ups/s, 5.6 MB
+01-dscope-profile: 0.12% of a core, 4.6 mW, 0.0 wake-ups/s, 2.8 MB
+01-app-visible: 3.59% of a core, 32.5 mW, 7.3 wake-ups/s, 99.7 MB
+01-app-processes: 7.26% of a core, 147.1 mW, 3.7 wake-ups/s, 98.0 MB
+01-app-hidden: 7.13% of a core, 19.0 mW, 8.9 wake-ups/s, 103.4 MB
+02-dscope-100ms: 7.46% of a core, 10.0 mW, 8.5 wake-ups/s, 4.0 MB
+02-dscope-saving: 0.97% of a core, 2.0 mW, 0.8 wake-ups/s, 5.7 MB
+02-dscope-profile: 0.12% of a core, 4.5 mW, 0.0 wake-ups/s, 2.8 MB
+02-app-visible: 3.55% of a core, 33.4 mW, 7.4 wake-ups/s, 96.7 MB
+02-app-processes: 7.40% of a core, 151.7 mW, 3.7 wake-ups/s, 106.2 MB
+02-app-hidden: 6.69% of a core, 20.3 mW, 9.2 wake-ups/s, 112.3 MB
+02-dscope-1s: 0.80% of a core, 1.1 mW, 0.8 wake-ups/s, 4.6 MB
+02-dscope-250ms: 3.16% of a core, 4.5 mW, 3.6 wake-ups/s, 4.4 MB
+03-dscope-profile: 0.12% of a core, 4.7 mW, 0.0 wake-ups/s, 2.8 MB
+03-app-visible: 3.61% of a core, 31.8 mW, 7.5 wake-ups/s, 96.9 MB
+03-app-processes: 7.24% of a core, 140.0 mW, 3.8 wake-ups/s, 106.8 MB
+03-app-hidden: 6.70% of a core, 20.4 mW, 10.0 wake-ups/s, 101.9 MB
+03-dscope-1s: 0.82% of a core, 1.1 mW, 0.8 wake-ups/s, 4.0 MB
+03-dscope-250ms: 2.93% of a core, 4.2 mW, 3.6 wake-ups/s, 4.3 MB
+03-dscope-100ms: 7.37% of a core, 9.9 mW, 8.8 wake-ups/s, 4.2 MB
+03-dscope-saving: 1.01% of a core, 2.2 mW, 0.8 wake-ups/s, 5.5 MB
+2026-12-26 18:43:03 soak, try 1
+dscope-saving: 5.3 MB early, 5.3 MB late, not growing
+app-visible: 139.6 MB early, 163.5 MB late, GROWING
+2026-12-26 22:43:47 finished
