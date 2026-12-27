@@ -16,7 +16,8 @@ let usage = """
       --json         one JSON object per snapshot
       --save file    also record history in this file, including the names and paths of
                      the 10 largest processes by CPU and the 10 largest by memory
-      --history file show recorded history and exit
+      --history file show recorded history and exit; while it is being recorded, the last
+                     minute can be missing
       --last minutes how far back to show (default 60)
       --pid pid      list the threads of one process and exit
 

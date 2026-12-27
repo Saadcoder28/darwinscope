@@ -1,7 +1,7 @@
-// Measures the cost of recording history: CPU per snapshot, size on disk and query time.
+// Measures the cost of recording history: CPU per snapshot, bytes written, size on disk and query time.
 // All data is synthetic. Run in release mode:
-//   swift run -c release StoreBenchmark [seconds of history] [processes] [snapshot interval in ms]
-// The defaults are 3600, 500 and 1000. With a long interval, a month of history takes minutes:
+//   swift run -c release StoreBenchmark [seconds of history] [processes] [snapshot interval in ms] [seconds between writes]
+// The defaults are 3600, 500, 1000 and the store's own. With a long interval, a month of history takes minutes:
 //   swift run -c release StoreBenchmark 2592000 500 60000
 import Darwin
 import DarwinScopeStore
@@ -12,6 +12,16 @@ let arguments = CommandLine.arguments.dropFirst().compactMap { Int($0) }
 let seconds = arguments.first ?? 3600
 let processCount = arguments.dropFirst().first ?? 500
 let interval = Double(arguments.dropFirst(2).first ?? 1000) / 1000
+
+/// Bytes written to the disk for this process, and bytes it has written to files. macOS can combine
+/// writes to the same place, and hours pass in seconds here, so real use may differ.
+func writtenBytes() -> (disk: UInt64, files: UInt64) {
+    var info = rusage_info_v6()
+    _ = withUnsafeMutablePointer(to: &info) {
+        $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(getpid(), RUSAGE_INFO_V6, $0) }
+    }
+    return (info.ri_diskio_byteswritten, info.ri_logical_writes)
+}
 
 func cpuNanoseconds() -> UInt64 { clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID) }
 
@@ -73,8 +83,11 @@ func report(_ label: String, _ samples: [UInt64]) {
 
 print("\(seconds) s of history, \(processCount) processes, one snapshot every \(interval) s")
 var generator = Generator()
-let store = try TelemetryStore(url: file)
+var configuration = StoreConfiguration()
+if arguments.count > 3 { configuration.writeInterval = arguments[3] }
+let store = try TelemetryStore(url: file, configuration: configuration)
 let count = Int(Double(seconds) / interval)
+let writtenBefore = writtenBytes()
 var cpu: [UInt64] = [], wall: [UInt64] = []
 for index in 1...count {
     let next = snapshot(index, interval: interval, using: &generator)
@@ -87,6 +100,9 @@ try await store.flush()
 report("CPU per snapshot", cpu)
 report("wall time per snapshot", wall)
 print(String(format: "  share of one core: %.2f%%", Double(cpu.reduce(0, +)) / (Double(seconds) * 1e9) * 100))
+let written = writtenBytes()
+func perHour(_ before: UInt64, _ after: UInt64) -> UInt64 { ((after - before) * 3600 / UInt64(seconds)) >> 20 }
+print("  written per hour: disk \(perHour(writtenBefore.disk, written.disk)) MiB, files \(perHour(writtenBefore.files, written.files)) MiB")
 print("  database \(bytes("") / 1024) KiB, log \(bytes("-wal") / 1024) KiB")
 
 let range = start..<(start + Double(seconds))

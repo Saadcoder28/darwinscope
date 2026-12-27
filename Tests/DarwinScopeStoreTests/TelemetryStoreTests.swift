@@ -122,13 +122,13 @@ import Testing
         try await fill(store, from: 100, to: 101)
         let blocker = try Blocker(directory.database)
         var failures = 0
-        for second in 101..<130 {
+        for second in 101..<230 {
             do { try await fill(store, from: second, to: second + 1) } catch is StoreError { failures += 1 }
         }
         #expect(failures == 2, "one attempt per write interval")
         blocker.release()
         try await store.flush()
-        #expect(try await store.history(of: .cpuBusy, in: everything, resolution: .second).count == 30)
+        #expect(try await store.history(of: .cpuBusy, in: everything, resolution: .second).count == 130)
         #expect(await store.droppedBuckets == 0)
 
         // One snapshot that completes more buckets than are kept, while writing is impossible.
@@ -154,7 +154,7 @@ import Testing
     @Test func deleteAllLeavesNoTrace() async throws {
         let store = try TelemetryStore(url: directory.database)
         let marker = "marker-7f3a91"
-        for second in 100..<130 {
+        for second in 100..<170 {
             try await store.record(snapshot(at: Double(second), interval: 1, cpu: 0.5, processes: [process(1, cpu: 1, name: marker)]))
         }
         #expect(try filesContain(marker))
