@@ -63,6 +63,21 @@ import Testing
         )
     }
 
+    /// Pointed at the highest value, 45 kB/s, so that the label lies over the line and the dot.
+    @Test(arguments: Appearance.allCases) func chartUnderThePointer(appearance: Appearance) throws {
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        let points = [20.0, 25, 22, 45, 30, 28].enumerated().map {
+            TimePoint(id: $0.offset, x: start + Double($0.offset), y: $0.element * 1000, segment: 0)
+        }
+        try render(
+            TimeSeriesChart(
+                name: "Network received", points: points, yDomain: 0...50_000,
+                format: { Format.bytesPerSecond($0) }, hoverDate: start + 3.2
+            ).padding(),
+            name: "chart-pointer", appearance: appearance, size: CGSize(width: 480, height: 220)
+        )
+    }
+
     @Test func interfacesKeepTheirPlaces() {
         func interface(_ name: String, total: UInt64, rate: Double) -> NetworkInterface {
             let traffic = NetworkInterface.Traffic(bytes: total, packets: 1, bytesPerSecond: rate, packetsPerSecond: 1)

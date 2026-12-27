@@ -22,7 +22,8 @@ struct TimeSeriesChart: View {
     /// More points than this cannot be told apart at the widths the app draws.
     static let maximumDrawnPoints = 600
 
-    @State private var hoverDate: Date?
+    /// The time under the pointer.
+    @State var hoverDate: Date?
 
     var body: some View {
         if points.isEmpty {
@@ -35,8 +36,11 @@ struct TimeSeriesChart: View {
 
     private var chart: some View {
         let axis = TimeAxis(points)
+        let scale = ValueScale(yDomain)
         let drawn = Downsampling.minMax(points, limit: drawnPoints).map { point in
-            ChartPoint(id: point.id, x: axis.position(of: point.x), y: point.y, segment: point.segment)
+            ChartPoint(
+                id: point.id, x: axis.position(of: point.x), y: scale.position(of: point.y), segment: point.segment
+            )
         }
         let sizes = Dictionary(grouping: drawn, by: \.segment).mapValues(\.count)
         let hovered = hoverDate.flatMap { points.nearest(to: $0) }
@@ -57,6 +61,12 @@ struct TimeSeriesChart: View {
                     .foregroundStyle(color)
             }
             if let hovered {
+                // First, so that the label lies over the dot near the top of the plot.
+                PointMark(
+                    x: .value("Time", axis.position(of: hovered.x)), y: .value(name, scale.position(of: hovered.y))
+                )
+                .foregroundStyle(color)
+                .symbolSize(64)
                 RuleMark(x: .value("Time", axis.position(of: hovered.x)))
                     .foregroundStyle(Theme.secondaryInk)
                     .lineStyle(StrokeStyle(lineWidth: 1))
@@ -64,23 +74,20 @@ struct TimeSeriesChart: View {
                         position: .top, spacing: 0,
                         overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))
                     ) { tooltip(hovered) }
-                PointMark(x: .value("Time", axis.position(of: hovered.x)), y: .value(name, hovered.y))
-                    .foregroundStyle(color)
-                    .symbolSize(64)
             }
         }
-        .chartYScale(domain: yDomain)
+        .chartYScale(domain: 0...1)
         .chartXScale(domain: 0...1)
         .chartXSelection(value: Binding(
             get: { hoverDate.map(axis.position(of:)) }, set: { hoverDate = $0.map(axis.date(at:)) }
         ))
         .chartLegend(.hidden)
         .chartYAxis {
-            AxisMarks(position: .leading, values: ticks) { value in
+            AxisMarks(position: .leading, values: [0, 0.25, 0.5, 0.75, 1]) { value in
                 AxisGridLine().foregroundStyle(Theme.grid)
                 AxisValueLabel {
-                    if let y = value.as(Double.self) {
-                        Text(format(y)).monospacedDigit().foregroundStyle(Theme.secondaryInk)
+                    if let position = value.as(Double.self) {
+                        Text(format(scale.value(at: position))).monospacedDigit().foregroundStyle(Theme.secondaryInk)
                     }
                 }
             }
@@ -107,11 +114,6 @@ struct TimeSeriesChart: View {
         showsDates
             ? .dateTime.month(.abbreviated).day().hour().minute()
             : .dateTime.hour().minute().second()
-    }
-
-    private var ticks: [Double] {
-        let span = yDomain.upperBound - yDomain.lowerBound
-        return (0...4).map { yDomain.lowerBound + span * Double($0) / 4 }
     }
 
     private func tooltip(_ point: TimePoint) -> some View {
@@ -154,4 +156,19 @@ struct TimeAxis {
 
     func position(of date: Date) -> Double { isInstant ? 0 : date.timeIntervalSince(start) / span }
     func date(at position: Double) -> Date { start.addingTimeInterval(position * span) }
+}
+
+/// Values as positions from 0, the bottom of the plot, to 1, its top. For the same reason as in
+/// `TimeAxis`: a change of the scale would add axis values that Swift Charts seems to keep.
+struct ValueScale {
+    private let lowest: Double
+    private let span: Double
+
+    init(_ domain: ClosedRange<Double>) {
+        lowest = domain.lowerBound
+        span = domain.upperBound - domain.lowerBound
+    }
+
+    func position(of value: Double) -> Double { span > 0 ? (value - lowest) / span : 0 }
+    func value(at position: Double) -> Double { lowest + position * span }
 }
