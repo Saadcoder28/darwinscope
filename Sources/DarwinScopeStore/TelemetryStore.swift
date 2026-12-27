@@ -24,8 +24,10 @@ public struct StoreConfiguration: Sendable, Hashable {
     /// Processes recorded per bucket: this many by CPU and as many by memory.
     public var processLimit = 10
     /// Time between writes to disk, in seconds. A crash loses at most this much plus the
-    /// buckets still being filled.
-    public var writeInterval = 10
+    /// buckets still being filled, and another process reading the file is this far behind.
+    /// Every write changes a page for each process and metric, however few values are new, so
+    /// writing six times as often as this wrote three times as much.
+    public var writeInterval = 60
 
     public init() {}
 }

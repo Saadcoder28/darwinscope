@@ -1,11 +1,13 @@
 import Dispatch
 import Darwin
 
-/// Calls the action on Ctrl-C or a request to quit, for as long as the result is kept. A second
-/// Ctrl-C quits at once.
+/// Calls the action on Ctrl-C, a request to quit or the closing of the terminal, for as long as the
+/// result is kept. A second Ctrl-C quits at once.
 func onInterrupt(_ action: @escaping @Sendable () -> Void) -> [any DispatchSourceSignal] {
-    [SIGINT, SIGTERM].map { number in
-        signal(number, SIG_IGN)
+    [SIGINT, SIGTERM, SIGHUP].compactMap { number in
+        let previous = signal(number, SIG_IGN)
+        // `nohup` asks to go on when the terminal closes.
+        if number == SIGHUP, unsafeBitCast(previous, to: Int.self) == unsafeBitCast(SIG_IGN, to: Int.self) { return nil }
         let source = DispatchSource.makeSignalSource(signal: number, queue: .global())
         source.setEventHandler {
             signal(number, SIG_DFL)
