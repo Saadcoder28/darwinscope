@@ -233,7 +233,7 @@ The first factor is the rate that uses the limit exactly. The second pays back w
 
 It is separate from the policies on purpose. A mistake in a policy can waste samples, but cannot take over a core. With shallow stacks it never acts, because 1000 samples a second cost about 1.5% of a core. At 73 µs per sample, 1000 a second would be about 7%, and it would.
 
-It limits the *profiler's* CPU time. The pause of the program is reported separately by the experiments: 1.4% slowdown at 1000 samples per second.
+It limits the *profiler's* CPU time, not that of the whole app or `dscope`. Those have no limit, and their [measured cost](architecture.md#7-what-measuring-costs) is higher. The pause of the program is reported separately by the experiments: 1.4% slowdown at 1000 samples per second.
 
 ## 10. Adding up an adaptive profile
 

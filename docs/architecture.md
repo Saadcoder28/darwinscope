@@ -138,7 +138,20 @@ Collection makes blocking system calls on Swift's shared thread pool. Stack prof
 - **Every profiling window reports the CPU time of the profiling thread.** `BudgetGuard` uses it.
 - **Drawing the app is not included** in the figure that the app shows. Neither is the effect on the profiled program, which the experiments measured.
 
-There is no controlled measurement yet of what the whole app or `dscope` costs over a longer time. Only stack profiling has one, in the [evaluation report](research/evaluation-report.md).
+**The whole programs were measured from outside** on 26 December 2026, on the development Mac at one snapshot per second:
+
+| Program | CPU, share of one core | Memory over four hours |
+| --- | --- | --- |
+| `dscope` | 0.8% | About 5 MB, flat |
+| App, overview open | 3.6% | About 133 MB, growing to 176 MB |
+| App, process list open | 7.3% | Not measured over that time |
+
+The measurement found two problems, both open:
+
+- **The app's memory grows.** The cause is not known yet.
+- **`dscope --save` writes a lot:** about 1.5 GB to disk in four hours.
+
+Work that macOS does for a program in other processes, such as putting windows on the screen, is not included. What stack profiling costs is in the [evaluation report](research/evaluation-report.md).
 
 ## 8. Failure handling
 
@@ -174,7 +187,7 @@ There is no controlled measurement yet of what the whole app or `dscope` costs o
 | Policies might also set the rate for process counters | Policies are used for stacks only | The [experiment](research/evaluation-report.md) confirmed this: an adaptive way of reading counters was 6% to 8% less accurate than a fixed interval |
 | `OverheadMeter`, with the cost of each collector | Cost per snapshot and per profiling window | The cost of a single collector is not visible |
 | A budget limit for all collection | A limit for stack profiling only | At very short intervals, nothing limits what snapshots cost |
-| Ring buffers and a byte limit in the store | Ring buffers in the app, limited by count | Memory grows with the number of running processes, but not with time |
+| Ring buffers and a byte limit in the store | Ring buffers in the app, limited by count | The buffers grow with the number of running processes, but not with time. The app's memory as a whole does grow, see [section 7](#7-what-measuring-costs) |
 | Preview before saving a report | No preview. Names are left out by default | A user who includes names does not see them before saving |
 
 ## 11. Decisions
