@@ -27,7 +27,7 @@ These are medians of ten paired runs per program, part of 250 controlled runs on
 | Call-stack sampling | Working, with `dscope profile`, for programs that are built to hand over access to themselves. The app's Profile screen offers this repository's three test programs |
 | Adaptive sampling | Working, the default of `dscope profile` and the app's Profile screen. Evaluated on our own test programs |
 | Controlled experiments | Done: 250 runs, a one-hour run, a process-counter experiment and a comparison with Apple's Time Profiler |
-| Own cost | Measured at one snapshot per second: `dscope` uses 0.8% of a core and about 5 MiB, the app 3.6% to 7.3% of a core. Measured before the latest two fixes. [All figures](docs/architecture.md#7-what-measuring-costs) |
+| Own cost | Measured at one snapshot per second: `dscope` uses 0.8% of a core and about 5 MiB, the app 3.6% to 7.3% of a core. [All figures](docs/architecture.md#7-what-measuring-costs) |
 
 ## Quick start
 
@@ -190,8 +190,8 @@ GitHub Actions builds and tests the engine and the app on macOS 26 for pull requ
 - The app has not been tested by listening with VoiceOver. Its controls have accessibility names.
 - In one of three tries by hand, "Show Process" on the Diagnostics screen opened the wrong finding. The cause is not known.
 - Saving a report has been tried only in the folder that the save panel opens on.
-- The app's memory grew from 140 to 164 MiB within a four-hour run. The likely cause is fixed, but no long run has confirmed it yet.
-- `dscope --save` wrote about 1.5 GB to disk in four hours. It now writes less often, about a third as much in a simulation. A crash can lose up to a minute of history.
+- The app's memory grows by about 15 MiB an hour while its window is open, and its CPU use rises slowly too. The cause is not known. Restarting the app frees the memory.
+- `dscope --save` writes about 150 MB to disk an hour. A crash can lose up to a minute of history.
 
 ## Roadmap
 
