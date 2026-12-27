@@ -25,8 +25,8 @@ struct TimeSeriesChart: View {
     /// From the top of the plot, 1, to its bottom.
     private static let gridPositions = [1, 0.75, 0.5, 0.25, 0]
 
-    /// The time under the pointer.
-    @State var hoverDate: Date?
+    /// Where the pointer is, from 0, the first point, to 1, the last one.
+    @State var hoverPosition: Double?
 
     var body: some View {
         if points.isEmpty {
@@ -103,7 +103,7 @@ struct TimeSeriesChart: View {
             )
         }
         let sizes = Dictionary(grouping: drawn, by: \.segment).mapValues(\.count)
-        let hovered = hoverDate.flatMap { points.nearest(to: $0) }
+        let hovered = hoverPosition.flatMap { points.nearest(to: axis.date(at: $0)) }
         return Chart {
             // Whole-series plots: one mark per point costs far more to redraw.
             AreaPlot(
@@ -138,9 +138,9 @@ struct TimeSeriesChart: View {
         }
         .chartYScale(domain: 0...1)
         .chartXScale(domain: 0...1)
-        .chartXSelection(value: Binding(
-            get: { hoverDate.map(axis.position(of:)) }, set: { hoverDate = $0.map(axis.date(at:)) }
-        ))
+        // Keep this a plain binding to the state. With one made by `Binding(get:set:)`, Swift Charts
+        // kept a little memory for good with every update of a chart in a shown window.
+        .chartXSelection(value: $hoverPosition)
         .chartLegend(.hidden)
         .chartXAxis(.hidden)
         .chartYAxis(.hidden)

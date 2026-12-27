@@ -72,7 +72,7 @@ import Testing
         try render(
             TimeSeriesChart(
                 name: "Network received", points: points, yDomain: 0...50_000,
-                format: { Format.bytesPerSecond($0) }, hoverDate: start + 3.2
+                format: { Format.bytesPerSecond($0) }, hoverPosition: 0.64
             ).padding(),
             name: "chart-pointer", appearance: appearance, size: CGSize(width: 480, height: 220)
         )
