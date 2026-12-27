@@ -17,7 +17,8 @@ import Testing
         let source = MockTelemetrySource()
         model = MonitorModel(source: source, detector: SampleFindingDetector())
         generator = source.makeGenerator(interval: .seconds(1))
-        host = NSHostingView(rootView: DiagnosticsView(model: model) { _ in })
+        // Starts out holding an empty list, so that the first pointer event shows when it arrives.
+        host = NSHostingView(rootView: DiagnosticsView(model: model, held: HeldFindings([])) { _ in })
         host.frame = CGRect(x: 0, y: 0, width: 900, height: 600)
         window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
@@ -51,17 +52,29 @@ import Testing
         exposedElements(in: host).first { $0.name.hasPrefix("Show Process swift-frontend, PID") }?.frame
     }
 
-    @Test mutating func aNewFindingMovesNoButtonUnderThePointer() throws {
-        try receive { $0.count == 1 && $0[0].kind == .highProcessCPU }
-        #expect(waitUntil { button != nil })
-        try movePointer(.mouseEntered)
+    private func isExposed(_ matches: (String) -> Bool) -> Bool {
+        exposedElements(in: host).contains { matches($0.name) }
+    }
+
+    @Test mutating func aChangeMovesNoButtonUnderThePointer() throws {
+        try receive { $0.count == 2 && $0[0].kind == .cpuSaturation && $0[1].kind == .highProcessCPU }
+        #expect(waitUntil { isExposed { $0.hasPrefix("2 new.") } })
+        // In a window that is never shown, SwiftUI ignores some pointer events, above all those
+        // that follow soon after the view was made. So this repeats the event until it arrives.
+        try #require(try waitUntil {
+            try movePointer(.mouseEntered)
+            return button != nil && !isExposed { $0.contains(" new.") }
+        }, "The pointer never arrived.")
         let before = try #require(button)
-        // All cores busy is more severe, so without the hold it would take the first row.
-        try receive { $0.first?.kind == .cpuSaturation }
-        #expect(waitUntil { exposedElements(in: host).contains { $0.name.hasPrefix("1 new.") } })
-        // Failed twice for a reason not yet known, so say where the rows ended up.
-        #expect(button == before, "Exposed: \(exposedElements(in: host).map { "\($0.name.prefix(40)) \($0.frame)" })")
-        try movePointer(.mouseExited)
-        #expect(waitUntil { button != nil && button != before })
+
+        // Once the cores are less busy, that finding would leave the first row without the hold.
+        try receive { $0.first?.kind == .highProcessCPU }
+        #expect(waitUntil { isExposed { $0.hasPrefix("All cores are busy") && !$0.contains("Since") } })
+        #expect(button == before)
+
+        #expect(try waitUntil {
+            try movePointer(.mouseExited)
+            return button != nil && button != before
+        })
     }
 }

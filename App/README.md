@@ -120,3 +120,7 @@ does not judge the layout. To look at the images, set `DARWINSCOPE_RENDER_DIR` t
 `RedrawCostTests` prints what one more snapshot costs to show, and runs only when
 `DARWINSCOPE_BENCH` is set. Compare instructions rather than CPU time, which also depends on how
 fast the cores are running.
+
+`MemoryGrowthTests` prints how much memory a dashboard gathers over many updates, and runs only when
+`DARWINSCOPE_GROWTH` is set. It is why `TimeSeriesChart` plots times as positions from 0 to 1: with
+dates as axis values, the memory of old axis labels was never freed.
