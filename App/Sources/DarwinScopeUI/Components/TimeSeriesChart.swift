@@ -34,7 +34,10 @@ struct TimeSeriesChart: View {
     }
 
     private var chart: some View {
-        let drawn = Downsampling.minMax(points, limit: drawnPoints)
+        let axis = TimeAxis(points)
+        let drawn = Downsampling.minMax(points, limit: drawnPoints).map { point in
+            ChartPoint(id: point.id, x: axis.position(of: point.x), y: point.y, segment: point.segment)
+        }
         let sizes = Dictionary(grouping: drawn, by: \.segment).mapValues(\.count)
         let hovered = hoverDate.flatMap { points.nearest(to: $0) }
         return Chart {
@@ -54,20 +57,23 @@ struct TimeSeriesChart: View {
                     .foregroundStyle(color)
             }
             if let hovered {
-                RuleMark(x: .value("Time", hovered.x))
+                RuleMark(x: .value("Time", axis.position(of: hovered.x)))
                     .foregroundStyle(Theme.secondaryInk)
                     .lineStyle(StrokeStyle(lineWidth: 1))
                     .annotation(
                         position: .top, spacing: 0,
                         overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))
                     ) { tooltip(hovered) }
-                PointMark(x: .value("Time", hovered.x), y: .value(name, hovered.y))
+                PointMark(x: .value("Time", axis.position(of: hovered.x)), y: .value(name, hovered.y))
                     .foregroundStyle(color)
                     .symbolSize(64)
             }
         }
         .chartYScale(domain: yDomain)
-        .chartXSelection(value: $hoverDate)
+        .chartXScale(domain: 0...1)
+        .chartXSelection(value: Binding(
+            get: { hoverDate.map(axis.position(of:)) }, set: { hoverDate = $0.map(axis.date(at:)) }
+        ))
         .chartLegend(.hidden)
         .chartYAxis {
             AxisMarks(position: .leading, values: ticks) { value in
@@ -81,13 +87,15 @@ struct TimeSeriesChart: View {
         }
         .chartXAxis {
             // Start, middle and end, each anchored inward so that no label leaves the plot.
-            AxisMarks(values: timeTicks) { value in
+            AxisMarks(values: axis.isInstant ? [0] : (isCompact ? [0, 1] : [0, 0.5, 1])) { value in
                 AxisValueLabel(
-                    format: timeFormat,
                     anchor: value.index == 0 ? .topLeading
                         : (value.index == value.count - 1 ? .topTrailing : .top)
-                )
-                .foregroundStyle(Theme.secondaryInk)
+                ) {
+                    if let position = value.as(Double.self) {
+                        Text(axis.date(at: position), format: timeFormat).foregroundStyle(Theme.secondaryInk)
+                    }
+                }
             }
         }
         .accessibilityElement(children: .ignore)
@@ -104,14 +112,6 @@ struct TimeSeriesChart: View {
     private var ticks: [Double] {
         let span = yDomain.upperBound - yDomain.lowerBound
         return (0...4).map { yDomain.lowerBound + span * Double($0) / 4 }
-    }
-
-    private var timeTicks: [Date] {
-        guard let first = points.first?.x, let last = points.last?.x, first < last else {
-            return points.first.map { [$0.x] } ?? []
-        }
-        if isCompact { return [first, last] }
-        return [first, first.addingTimeInterval(last.timeIntervalSince(first) / 2), last]
     }
 
     private func tooltip(_ point: TimePoint) -> some View {
@@ -134,4 +134,24 @@ struct TimeSeriesChart: View {
         else { return "No data" }
         return "Latest \(format(last.y)), lowest \(format(low)), highest \(format(high))"
     }
+}
+
+/// Times as positions from 0, the first point, to 1, the last one. Swift Charts seems to keep the
+/// label of every axis value it has ever shown. A live chart whose axis values are dates has new
+/// ones with every update, and these stay the same.
+struct TimeAxis {
+    private let start: Date
+    private let span: TimeInterval
+
+    /// - Parameter points: in time order.
+    init(_ points: [TimePoint]) {
+        start = points.first?.x ?? .distantPast
+        span = max(points.last?.x.timeIntervalSince(start) ?? 0, 0)
+    }
+
+    /// True when there is only one moment to show.
+    var isInstant: Bool { span == 0 }
+
+    func position(of date: Date) -> Double { isInstant ? 0 : date.timeIntervalSince(start) / span }
+    func date(at position: Double) -> Date { start.addingTimeInterval(position * span) }
 }
