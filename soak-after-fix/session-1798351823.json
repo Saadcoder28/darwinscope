@@ -1,0 +1,20 @@
+{
+  "build" : "release",
+  "commit" : "34a95c071240bc492e0e4a25adf5dfb91a9f6388",
+  "hw.memsize" : "17179869184",
+  "hw.model" : "Mac18,1",
+  "hw.nperflevels" : "3",
+  "hw.perflevel0.name" : "Super",
+  "hw.perflevel0.physicalcpu" : "2",
+  "hw.perflevel1.name" : "Performance",
+  "hw.perflevel1.physicalcpu" : "4",
+  "hw.perflevel2.name" : "Efficiency",
+  "hw.perflevel2.physicalcpu" : "6",
+  "hw.physicalcpu" : "12",
+  "lowPowerMode" : "off",
+  "macOS" : "Version 27.2.1 (Build 26B7131)",
+  "machdep.cpu.brand_string" : "Apple M6",
+  "power" : "mains",
+  "swift" : "Apple Swift version 6.4.4 (swiftlang-6.4.4.3.6 clang-2100.5.3.3)\nTarget: arm64-apple-macosx27.2.0",
+  "uncommittedChanges" : "no"
+}
