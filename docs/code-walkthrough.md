@@ -88,7 +88,7 @@ No system calls and no dependencies. The app, the store and the diagnostics know
 | `main.swift` | Options, and the main loop: print, save, detect |
 | `Profile.swift` | `dscope profile` |
 | `History.swift` | `dscope --history` |
-| `Interrupt.swift` | The first Ctrl-C ends the loop and saves what is left. The second quits at once |
+| `Interrupt.swift` | The first Ctrl-C ends the loop and saves what is left. The second quits at once. Closing the terminal also saves, unless `nohup` was used |
 
 ## The app: `App`
 
@@ -171,7 +171,7 @@ A package of its own. `App/Package.swift` shows the most important rule: only th
 | `App/Tests/DarwinScopeUITests` | Draws each screen offscreen in light and dark, and reads the names that accessibility gets |
 | `App/Tests/LiveDataTests` | The app's models on the real engine |
 
-`scripts/test.sh` runs the engine's tests and `App/Scripts/swift.sh test` the app's. `.github/workflows/ci.yml` runs both for changes to code. Virtual machines count no instructions or cycles, so checks that need them are skipped there.
+`scripts/test.sh` runs the engine's tests and `App/Scripts/swift.sh test` the app's. `.github/workflows/ci.yml` runs both for changes to code, and only the app's when nothing but the app changed. Virtual machines count no instructions or cycles, so checks that need them are skipped there.
 
 ## Where to start for a change
 
