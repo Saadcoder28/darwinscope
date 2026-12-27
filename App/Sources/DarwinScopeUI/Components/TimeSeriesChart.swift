@@ -22,7 +22,11 @@ struct TimeSeriesChart: View {
     /// More points than this cannot be told apart at the widths the app draws.
     static let maximumDrawnPoints = 600
 
-    @State private var hoverDate: Date?
+    /// From the top of the plot, 1, to its bottom.
+    private static let gridPositions = [1, 0.75, 0.5, 0.25, 0]
+
+    /// Where the pointer is, from 0, the first point, to 1, the last one.
+    @State var hoverPosition: Double?
 
     var body: some View {
         if points.isEmpty {
@@ -33,13 +37,73 @@ struct TimeSeriesChart: View {
         }
     }
 
+    /// The labels and grid lines are views of our own. With the axes of Swift Charts, a chart in a
+    /// shown window kept a little memory for good with every update.
     private var chart: some View {
         let axis = TimeAxis(points)
+        let scale = ValueScale(yDomain)
+        return Grid(horizontalSpacing: 5, verticalSpacing: 4) {
+            GridRow {
+                valueLabels(scale)
+                plot(axis, scale).background { gridLines }
+            }
+            GridRow {
+                Color.clear.frame(width: 0, height: 0)
+                timeLabels(axis)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(name) over time")
+        .accessibilityValue(summary)
+    }
+
+    /// Without height of their own, so that each label is centered on its grid line.
+    private func valueLabels(_ scale: ValueScale) -> some View {
+        VStack(alignment: .trailing, spacing: 0) {
+            ForEach(Self.gridPositions, id: \.self) { position in
+                if position < 1 { Spacer(minLength: 0) }
+                Text(format(scale.value(at: position)))
+                    .font(.subheadline).monospacedDigit().foregroundStyle(Theme.secondaryInk)
+                    .lineLimit(1).fixedSize().frame(height: 0)
+            }
+        }
+    }
+
+    private var gridLines: some View {
+        VStack(spacing: 0) {
+            ForEach(Self.gridPositions, id: \.self) { position in
+                if position < 1 { Spacer(minLength: 0) }
+                Rectangle().fill(Theme.grid).frame(height: 0.5).frame(height: 0)
+            }
+        }
+    }
+
+    /// Start, middle and end, none of them beyond the plot.
+    private func timeLabels(_ axis: TimeAxis) -> some View {
+        ZStack {
+            timeLabel(axis, at: 0, .leading)
+            if !axis.isInstant {
+                if !isCompact { timeLabel(axis, at: 0.5, .center) }
+                timeLabel(axis, at: 1, .trailing)
+            }
+        }
+        .padding(.horizontal, 4)
+    }
+
+    private func timeLabel(_ axis: TimeAxis, at position: Double, _ alignment: Alignment) -> some View {
+        Text(axis.date(at: position), format: timeFormat)
+            .font(.subheadline).foregroundStyle(Theme.secondaryInk).lineLimit(1)
+            .frame(maxWidth: .infinity, alignment: alignment)
+    }
+
+    private func plot(_ axis: TimeAxis, _ scale: ValueScale) -> some View {
         let drawn = Downsampling.minMax(points, limit: drawnPoints).map { point in
-            ChartPoint(id: point.id, x: axis.position(of: point.x), y: point.y, segment: point.segment)
+            ChartPoint(
+                id: point.id, x: axis.position(of: point.x), y: scale.position(of: point.y), segment: point.segment
+            )
         }
         let sizes = Dictionary(grouping: drawn, by: \.segment).mapValues(\.count)
-        let hovered = hoverDate.flatMap { points.nearest(to: $0) }
+        let hovered = hoverPosition.flatMap { points.nearest(to: axis.date(at: $0)) }
         return Chart {
             // Whole-series plots: one mark per point costs far more to redraw.
             AreaPlot(
@@ -57,6 +121,12 @@ struct TimeSeriesChart: View {
                     .foregroundStyle(color)
             }
             if let hovered {
+                // First, so that the label lies over the dot near the top of the plot.
+                PointMark(
+                    x: .value("Time", axis.position(of: hovered.x)), y: .value(name, scale.position(of: hovered.y))
+                )
+                .foregroundStyle(color)
+                .symbolSize(64)
                 RuleMark(x: .value("Time", axis.position(of: hovered.x)))
                     .foregroundStyle(Theme.secondaryInk)
                     .lineStyle(StrokeStyle(lineWidth: 1))
@@ -64,54 +134,22 @@ struct TimeSeriesChart: View {
                         position: .top, spacing: 0,
                         overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))
                     ) { tooltip(hovered) }
-                PointMark(x: .value("Time", axis.position(of: hovered.x)), y: .value(name, hovered.y))
-                    .foregroundStyle(color)
-                    .symbolSize(64)
             }
         }
-        .chartYScale(domain: yDomain)
+        .chartYScale(domain: 0...1)
         .chartXScale(domain: 0...1)
-        .chartXSelection(value: Binding(
-            get: { hoverDate.map(axis.position(of:)) }, set: { hoverDate = $0.map(axis.date(at:)) }
-        ))
+        // Keep this a plain binding to the state. With one made by `Binding(get:set:)`, Swift Charts
+        // kept a little memory for good with every update of a chart in a shown window.
+        .chartXSelection(value: $hoverPosition)
         .chartLegend(.hidden)
-        .chartYAxis {
-            AxisMarks(position: .leading, values: ticks) { value in
-                AxisGridLine().foregroundStyle(Theme.grid)
-                AxisValueLabel {
-                    if let y = value.as(Double.self) {
-                        Text(format(y)).monospacedDigit().foregroundStyle(Theme.secondaryInk)
-                    }
-                }
-            }
-        }
-        .chartXAxis {
-            // Start, middle and end, each anchored inward so that no label leaves the plot.
-            AxisMarks(values: axis.isInstant ? [0] : (isCompact ? [0, 1] : [0, 0.5, 1])) { value in
-                AxisValueLabel(
-                    anchor: value.index == 0 ? .topLeading
-                        : (value.index == value.count - 1 ? .topTrailing : .top)
-                ) {
-                    if let position = value.as(Double.self) {
-                        Text(axis.date(at: position), format: timeFormat).foregroundStyle(Theme.secondaryInk)
-                    }
-                }
-            }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(name) over time")
-        .accessibilityValue(summary)
+        .chartXAxis(.hidden)
+        .chartYAxis(.hidden)
     }
 
     private var timeFormat: Date.FormatStyle {
         showsDates
             ? .dateTime.month(.abbreviated).day().hour().minute()
             : .dateTime.hour().minute().second()
-    }
-
-    private var ticks: [Double] {
-        let span = yDomain.upperBound - yDomain.lowerBound
-        return (0...4).map { yDomain.lowerBound + span * Double($0) / 4 }
     }
 
     private func tooltip(_ point: TimePoint) -> some View {
@@ -136,9 +174,9 @@ struct TimeSeriesChart: View {
     }
 }
 
-/// Times as positions from 0, the first point, to 1, the last one. Swift Charts seems to keep the
-/// label of every axis value it has ever shown. A live chart whose axis values are dates has new
-/// ones with every update, and these stay the same.
+/// Times as positions from 0, the first point, to 1, the last one. Swift Charts keeps some memory
+/// for good each time a scale changes. The dates in a live chart change with every update, and
+/// these positions always run from 0 to 1.
 struct TimeAxis {
     private let start: Date
     private let span: TimeInterval
@@ -154,4 +192,19 @@ struct TimeAxis {
 
     func position(of date: Date) -> Double { isInstant ? 0 : date.timeIntervalSince(start) / span }
     func date(at position: Double) -> Date { start.addingTimeInterval(position * span) }
+}
+
+/// Values as positions from 0, the bottom of the plot, to 1, its top, for the same reason as in
+/// `TimeAxis`.
+struct ValueScale {
+    private let lowest: Double
+    private let span: Double
+
+    init(_ domain: ClosedRange<Double>) {
+        lowest = domain.lowerBound
+        span = domain.upperBound - domain.lowerBound
+    }
+
+    func position(of value: Double) -> Double { span > 0 ? (value - lowest) / span : 0 }
+    func value(at position: Double) -> Double { lowest + position * span }
 }

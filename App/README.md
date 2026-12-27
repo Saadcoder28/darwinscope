@@ -121,6 +121,7 @@ does not judge the layout. To look at the images, set `DARWINSCOPE_RENDER_DIR` t
 `DARWINSCOPE_BENCH` is set. Compare instructions rather than CPU time, which also depends on how
 fast the cores are running.
 
-`MemoryGrowthTests` prints how much memory a dashboard gathers over many updates, and runs only when
-`DARWINSCOPE_GROWTH` is set. It is why `TimeSeriesChart` plots times as positions from 0 to 1: with
-dates as axis values, the memory of old axis labels was never freed.
+`MemoryGrowthTests` prints how much memory live charts gather over many updates, and runs only when
+`DARWINSCOPE_GROWTH` is set. `TimeSeriesChart` plots times and values as positions from 0 to 1, because
+memory grew in this test whenever a scale changed. It also draws its own grid lines and labels: the axes of
+Swift Charts keep memory in a window that is shown, which this test does not cover.
