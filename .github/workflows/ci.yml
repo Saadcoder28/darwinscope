@@ -4,9 +4,9 @@ on:
   pull_request:
     # Documentation changes do not need a macOS runner, which uses up free minutes quickly.
     paths-ignore: ["docs/**", "**/*.md"]
-  push:
-    branches: [main]
-    paths-ignore: ["docs/**", "**/*.md"]
+  # Not on main: a pull request is tested as merged, so the same code would be tested twice. Start
+  # it by hand if main moved between the test and the merge.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -22,9 +22,17 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2 # The merge and its parents, to see what the pull request changes.
       - run: swift --version
-      - run: swift build --build-tests -Xswiftc -warnings-as-errors
-      - run: scripts/test.sh
+      - name: Find out whether anything but the app changed
+        id: changes
+        run: .github/scripts/engine-changed.sh ${{ github.event_name }} >> "$GITHUB_OUTPUT"
+      # The engine does not use the app, so a change to the app alone cannot break it.
+      - if: steps.changes.outputs.engine == 'true'
+        run: swift build --build-tests -Xswiftc -warnings-as-errors
+      - if: steps.changes.outputs.engine == 'true'
+        run: scripts/test.sh
       # A step and not a second job, because each job's time is rounded up when billed.
       - name: Test the app
         run: App/Scripts/swift.sh test
