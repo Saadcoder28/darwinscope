@@ -29,9 +29,9 @@ struct ExposedElement {
 }
 
 /// Lets the main run loop work until the condition holds. False after ten seconds.
-@MainActor func waitUntil(_ condition: () -> Bool) -> Bool {
+@MainActor func waitUntil(_ condition: () throws -> Bool) rethrows -> Bool {
     let limit = Date().addingTimeInterval(10)
-    while !condition() {
+    while try !condition() {
         if Date() > limit { return false }
         RunLoop.main.run(until: Date().addingTimeInterval(0.05))
     }
