@@ -126,6 +126,15 @@ These matter most in a profiler, because nothing crashes. The numbers are just w
 
 The memory chart was drawn as a line at zero. This was found by looking at the images that the tests draw, and a test now covers it. Drawing without an error does not mean drawing the right thing.
 
+## Still open
+
+Both were found on 26 December 2026 by a four-hour run of the finished programs. The [architecture document](architecture.md#7-what-measuring-costs) has the figures.
+
+- **The app's memory grows**, from 139.6 to 163.5 MiB between the first and the last third of the time after settling. A test shows that the chart library keeps the text of every axis label. The app grows much more slowly than that test, so this is a suspect and not a proven cause.
+- **`dscope --save` writes about 1.5 GB in four hours.** The cause has not been established.
+
+**Lesson so far:** the app's buffers all have limits, and its memory still grows. Limits in our own code say nothing about what a library keeps. Only a long run of the whole program shows it.
+
 ## Never fully explained
 
 - **The app once used 7.5% of a core** in a seven-minute run ([#26](https://github.com/Saadcoder28/darwinscope/pull/26)). A change to the charts cut the instructions for each update by 27%, and a later run averaged 2.4%. The change is too small to explain the difference, and the two runs were not controlled.

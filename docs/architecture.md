@@ -138,18 +138,33 @@ Collection makes blocking system calls on Swift's shared thread pool. Stack prof
 - **Every profiling window reports the CPU time of the profiling thread.** `BudgetGuard` uses it.
 - **Drawing the app is not included** in the figure that the app shows. Neither is the effect on the profiled program, which the experiments measured.
 
-**The whole programs were measured from outside** on 26 December 2026, on the development Mac at one snapshot per second:
+**The whole programs were measured from outside** on 26 December 2026, on the development Mac, on mains power. Each figure is the median of three runs of two minutes, with the lowest and highest. Power is what macOS attributes to the process itself:
 
-| Program | CPU, share of one core | Memory over four hours |
+| Program | CPU, % of one core | Power, mW | Memory, MiB |
+| --- | --- | --- | --- |
+| `dscope`, every second | 0.80 (0.78 to 0.82) | 1.12 (1.04 to 1.14) | 4.6 (4.1 to 4.7) |
+| `dscope`, every 250 ms | 3.12 (2.93 to 3.16) | 4.44 (4.19 to 4.48) | 4.4 (4.3 to 4.6) |
+| `dscope`, every 100 ms | 7.37 (6.93 to 7.46) | 9.87 (9.44 to 10.03) | 4.2 (4.0 to 4.4) |
+| `dscope --save`, every second | 0.97 (0.93 to 1.01) | 2.22 (1.96 to 2.45) | 5.6 (5.5 to 5.7) |
+| `dscope profile`, adaptive | 0.12 (0.12 to 0.12) | 4.63 (4.54 to 4.71) | 2.8 (2.8 to 2.8) |
+| App, overview open | 3.59 (3.55 to 3.61) | 32.5 (31.8 to 33.4) | 97 (97 to 100) |
+| App, process list open | 7.26 (7.24 to 7.40) | 147 (140 to 152) | 106 (98 to 107) |
+| App, hidden | 6.70 (6.69 to 7.13) | 20.3 (19.0 to 20.4) | 103 (102 to 112) |
+
+- **The hidden app used more CPU time than the visible one, but less energy.** This is not explained. Slower cores would fit, but nobody has checked.
+- **Reading more often costs almost in proportion.** At 100 ms, `dscope` takes 7% of a core.
+
+**A four-hour run** followed, with `dscope --save` and the app's overview, both at one snapshot per second. After 75 minutes for buffers to fill, the median memory of the first and the last third is compared. This rule was set beforehand.
+
+| Program | First third | Last third |
 | --- | --- | --- |
-| `dscope` | 0.8% | About 5 MB, flat |
-| App, overview open | 3.6% | About 133 MB, growing to 176 MB |
-| App, process list open | 7.3% | Not measured over that time |
+| `dscope --save` | 5.3 MiB | 5.3 MiB |
+| App, overview open | 139.6 MiB | 163.5 MiB |
 
-The measurement found two problems, both open:
+It found two problems, both open:
 
-- **The app's memory grows.** The cause is not known yet.
-- **`dscope --save` writes a lot:** about 1.5 GB to disk in four hours.
+- **The app's memory grows.** The strongest suspect is the chart library's axis labels (`AxisValueLabel` in `TimeSeriesChart.swift`): in a test, the text of every label stayed in memory. This is not proven to be the cause. The test grew by about 45 KiB for each update of a chart, the app only by about 3 KiB for each update of all charts.
+- **`dscope --save` writes a lot:** about 1.5 GB to disk in the four hours.
 
 Work that macOS does for a program in other processes, such as putting windows on the screen, is not included. What stack profiling costs is in the [evaluation report](research/evaluation-report.md).
 

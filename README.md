@@ -29,6 +29,7 @@ These are medians of ten paired runs per program, part of 250 controlled runs on
 | Call-stack sampling | Working, with `dscope profile`, for programs that are built to hand over access to themselves. The app's Profile screen offers this repository's three test programs |
 | Adaptive sampling | Working, the default of `dscope profile` and the app's Profile screen. Evaluated on our own test programs |
 | Controlled experiments | Done: 250 runs, a one-hour run, a process-counter experiment and a comparison with Apple's Time Profiler |
+| Own cost | Measured at one snapshot per second: `dscope` uses 0.8% of a core and about 5 MiB, the app 3.6% to 7.3% of a core. [All figures](docs/architecture.md#7-what-measuring-costs) |
 
 ## Quick start
 
@@ -116,7 +117,7 @@ The app's views and state depend only on a small shared interface, not on the en
 - **One call for most process data.** `proc_pid_rusage` supplies CPU time, memory, disk activity and energy without special permission for the user's own processes.
 - **A process is its PID plus its start time**, because macOS reuses PIDs.
 - **Rates use measured time**, not the requested interval.
-- **Bounded memory.** A slow consumer loses the oldest snapshots, and the loss is visible in the sequence numbers.
+- **Bounded queues.** A slow consumer loses the oldest snapshots, and the loss is visible in the sequence numbers.
 - **Undocumented kernel limits are respected.** For example, macOS limits how often third-party apps get fresh memory statistics, so DarwinScope reads them about once a second.
 
 The [architecture document](docs/architecture.md) covers storage, overhead budget and failure handling. The [debugging history](docs/debugging-history.md) describes the faults we found, how they were fixed and which were never explained.
@@ -191,7 +192,7 @@ GitHub Actions builds and tests the engine and the app on macOS 26 for pull requ
 - The app has not been tested by listening with VoiceOver. Its controls have accessibility names.
 - In one of three tries by hand, "Show Process" on the Diagnostics screen opened the wrong finding. The cause is not known.
 - Saving a report has been tried only in the folder that the save panel opens on.
-- The app's memory grew from about 133 MB to 176 MB in a four-hour run. The cause is not known yet.
+- The app's memory keeps growing: from 140 to 164 MiB within a four-hour run. The cause is not proven yet.
 - `dscope --save` wrote about 1.5 GB to disk in four hours.
 
 ## Roadmap
