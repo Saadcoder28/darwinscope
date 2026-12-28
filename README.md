@@ -9,9 +9,14 @@
 
 DarwinScope reads CPU, memory, network and process data straight from the Darwin kernel, and samples the call stacks of programs that opt in. It decides for itself when to sample fast and when to slow down. It is written in Swift and C, with a SwiftUI app and a command-line tool, and needs no root access.
 
-<!-- screenshots -->
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/profile-dark.png">
+  <img src="docs/images/profile-light.png" alt="The Profile screen: the sampling rate rises at each change of the program and falls in between" width="760">
+</picture>
 
-**Contents:** [Why](#why-darwinscope) · [Features](#features) · [Results](#results) · [Install](#install) · [Command line](#command-line) · [Architecture](#architecture) · [Adaptive sampling](#adaptive-sampling) · [Research](#research) · [Development](#development) · [Documentation](#documentation)
+*The app's Profile screen: the sampling rate jumps when the program changes and falls in between. All screenshots show invented sample data, not measurements.*
+
+**Contents:** [Why](#why-darwinscope) · [Features](#features) · [Screenshots](#screenshots) · [Results](#results) · [Install](#install) · [Command line](#command-line) · [Architecture](#architecture) · [Adaptive sampling](#adaptive-sampling) · [Research](#research) · [Development](#development) · [Documentation](#documentation)
 
 ## Why DarwinScope
 
@@ -37,6 +42,43 @@ What sets it apart:
 | **History** | Up to 30 days in a local SQLite database, at three resolutions |
 | **App** | Live charts, process table with search and sorting, history, diagnostics, profiling and export to Markdown or JSON |
 | **Command line** | Live view, JSON output, recording, history and profiling |
+
+## Screenshots
+
+All of them show the app's invented sample data.
+
+**Dashboard:** CPU, memory and network, load per core, and the busiest processes
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/dashboard-dark.png">
+  <img src="docs/images/dashboard-light.png" alt="Dashboard with charts for CPU, memory and network, load per core, and the busiest processes" width="700">
+</picture>
+
+**Processes:** the list with an inspector. A lock marks processes whose figures macOS restricts
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/processes-dark.png">
+  <img src="docs/images/processes-light.png" alt="Process list with one process selected and charts of its CPU and memory" width="760">
+</picture>
+
+<details>
+<summary><b>History and diagnostics</b></summary>
+
+**History:** CPU, memory and swap over time
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/history-dark.png">
+  <img src="docs/images/history-light.png" alt="History screen with charts for CPU, memory and swap" width="700">
+</picture>
+
+**Diagnostics:** each finding with its evidence and advice
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/diagnostics-dark.png">
+  <img src="docs/images/diagnostics-light.png" alt="Diagnostics screen with two findings, their evidence and advice" width="760">
+</picture>
+
+</details>
 
 ## Results
 

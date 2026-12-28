@@ -46,8 +46,8 @@ Rules the views rely on:
 ## Inspection limits
 
 Thread inspection goes through `InspectionPolicy`, which `MonitorModel` checks before it calls the
-engine. The app allows nothing on live data. The process list and its basic CPU and memory totals are not
-affected.
+engine. On live data the app allows no thread inspection. The process list and its basic CPU and
+memory totals are not affected.
 
 ## Saved history
 
@@ -87,9 +87,9 @@ faster changes are averaged.
 
 ## Reports
 
-The Export button in the toolbar, or Export in the File menu, saves this session, as far as it is still in memory, to a file the
-person chooses: a Markdown summary, or JSON with every reading. Process names are left out unless
-the person includes them. Values that were not measured are missing from the JSON, never zero.
+The Export button in the toolbar, or Export in the File menu, saves this session, as far as it is
+still in memory, to a file the person chooses: a Markdown summary, or JSON with every reading.
+Process names are left out unless the person includes them. Values that were not measured are missing from the JSON, never zero.
 
 ## Interface (`DarwinScopeUI`)
 
