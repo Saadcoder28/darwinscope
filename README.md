@@ -6,6 +6,7 @@
 ![Apple Silicon](https://img.shields.io/badge/Apple%20Silicon-arm64-black)
 ![Swift 6.3 or later](https://img.shields.io/badge/Swift-6.3%2B-orange)
 ![No third-party dependencies](https://img.shields.io/badge/dependencies-none-brightgreen)
+[![MIT license](https://img.shields.io/badge/license-MIT-blue)](LICENSE.md)
 
 DarwinScope reads CPU, memory, network and process data straight from the Darwin kernel, and samples the call stacks of programs that opt in. It decides for itself when to sample fast and when to slow down. It is written in Swift and C, with a SwiftUI app and a command-line tool, and needs no root access.
 
@@ -107,7 +108,7 @@ The figure for S4 is corrected for a difference in cost, by a rule fixed in adva
 | Capturing one stack of 4, 35 and 125 frames | About 12, 29 and 73 µs of CPU |
 | `dscope`, one snapshot per second | 0.8% of one core, 4.6 MiB |
 | App, overview and process list | 3.6% and 7.3% of one core, about 100 MiB |
-| Writing history once a minute instead of every 10 s | 62% less data written in four hours (0.59 GB, not 1.55) |
+| `dscope --save`, written to disk in four hours | 0.59 GB, 62% less than before (1.55 GB), by writing once a minute instead of every 10 s |
 
 The figures for `dscope` and the app are from two-minute runs. Over hours, `dscope` stayed level and the app's memory [grows slowly](docs/limitations.md#open-problems). The [architecture document](docs/architecture.md#7-what-measuring-costs) has ranges, conditions and the four-hour runs.
 
@@ -331,3 +332,7 @@ Everything stays on the Mac, and there is no network code. The app stores totals
 | [Known limitations](docs/limitations.md) | What DarwinScope does not do, and open problems |
 
 [All documents](docs/README.md)
+
+## License
+
+[MIT](LICENSE.md)
