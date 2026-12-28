@@ -46,8 +46,7 @@ Rules the views rely on:
 ## Inspection limits
 
 Thread inspection goes through `InspectionPolicy`, which `MonitorModel` checks before it calls the
-engine. The app allows nothing on live data for now. Later it should allow only the folder that
-holds the project's own test workloads. The process list and its basic CPU and memory totals are not
+engine. The app allows nothing on live data. The process list and its basic CPU and memory totals are not
 affected.
 
 ## Saved history

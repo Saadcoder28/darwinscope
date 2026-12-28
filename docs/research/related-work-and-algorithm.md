@@ -1,6 +1,6 @@
 # Related work and algorithm choice
 
-Status: 2026-12-26. Workstream: research. Sections 4 to 7 record the design and its simulations from before the experiments. The [evaluation report](evaluation-report.md) has the measured results.
+Status: 2026-12-26. Sections 4 to 7 record the design and its simulations from before the experiments. The [evaluation report](evaluation-report.md) has the measured results.
 
 ## 1. Summary
 

@@ -1,6 +1,6 @@
 # Plan: comparison with Apple's profiling tools
 
-Status: carried out on 2026-12-26, after a change that followed a trial (section 8). The results are in the [evaluation report](evaluation-report.md#9-comparison-with-time-profiler). Workstream: research. It fills in section 9 of the [experiment methodology](experiment-methodology.md).
+Status: carried out on 2026-12-26, after a change that followed a trial (section 8). The results are in the [evaluation report](evaluation-report.md#9-comparison-with-time-profiler). It fills in section 9 of the [experiment methodology](experiment-methodology.md).
 
 ## 1. Question
 

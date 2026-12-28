@@ -1,6 +1,6 @@
 # Evaluation of adaptive stack sampling
 
-Status: results of the evaluation defined in the [experiment methodology](experiment-methodology.md), 2026-12-26. Workstream: research.
+Status: results of the evaluation defined in the [experiment methodology](experiment-methodology.md), 2026-12-26.
 
 ## 1. Summary
 

@@ -1,198 +1,291 @@
 # DarwinScope
 
-A native system profiler and performance observability engine for macOS on Apple Silicon, written in Swift.
+**A native system profiler and performance observability engine for macOS on Apple Silicon.**
 
-DarwinScope reads CPU, memory and process data directly from the Darwin kernel, without root access or third-party dependencies. It treats measurement quality as a feature: it reports what each snapshot cost to collect, shows gaps as gaps, and never presents a refused reading as zero.
+![macOS 15 or later](https://img.shields.io/badge/macOS-15%2B-black)
+![Apple Silicon](https://img.shields.io/badge/Apple%20Silicon-arm64-black)
+![Swift 6.3 or later](https://img.shields.io/badge/Swift-6.3%2B-orange)
+![No third-party dependencies](https://img.shields.io/badge/dependencies-none-brightgreen)
 
-**The adaptive stack sampling is measured, not just claimed.** At equal profiling cost, its profiles had **30% lower error** than fixed-rate sampling with the same change detection on a program with clear phases, and **14% lower error** on one that runs real algorithms. It used about **0.1% of one core**. The success criteria were set before the data was collected, and the [evaluation report](docs/research/evaluation-report.md) gives every result, including the two workloads that did not decide the outcome and the target that was missed.
+DarwinScope reads CPU, memory, network and process data straight from the Darwin kernel, and samples the call stacks of programs that opt in. It decides for itself when to sample fast and when to slow down. It is written in Swift and C, with a SwiftUI app and a command-line tool, and needs no root access.
 
-These are medians of ten paired runs per program, part of 250 controlled runs on an Apple M6. All test programs are this project's own, so other programs may behave differently.
+<!-- screenshots -->
 
-> **Status:** the command-line tool and the app show live data from the Mac they run on. `dscope profile` samples the call stacks of programs that are built to allow it, such as this repository's test programs.
+**Contents:** [Why](#why-darwinscope) · [Features](#features) · [Results](#results) · [Install](#install) · [Command line](#command-line) · [Architecture](#architecture) · [Adaptive sampling](#adaptive-sampling) · [Research](#research) · [Development](#development) · [Documentation](#documentation)
 
-## What works today
+## Why DarwinScope
 
-| Area | State |
+A sampling profiler interrupts a program many times a second and notes which function is running. More samples give a more precise profile, but the gain shrinks: half the error takes four times the samples. A fixed rate therefore wastes samples while a program does the same thing for a while, and has too few just after it changes.
+
+DarwinScope spends its samples where they teach the most. It samples fast until a profile is precise enough, slows down, and starts again when the program changes its behavior.
+
+What sets it apart:
+
+- **Checked against known answers.** The test programs time their own functions, so the error of a profile can be measured. The limits for success were written down before the data was collected.
+- **Changes noticed almost for free.** Instructions per cycle come from a public macOS call and show many changes within one or two sampling windows. A statistical test on the stacks looks for the rest.
+- **Honest readings.** A process that macOS refuses to show is marked as restricted, never as 0%. Gaps stay gaps, and every snapshot reports what it cost.
+- **No special rights.** No root, no private entitlements, no change to System Integrity Protection. A program has to hand over access itself before its stacks can be read.
+
+## Features
+
+| | |
 | --- | --- |
-| Per-core CPU load, grouped by core type | Working, in the app and `dscope` |
-| Memory usage, swap and memory pressure | Working, in the app and `dscope` |
-| Per-process CPU and memory | Working, in the app and `dscope`, for the user's own processes |
-| Per-process disk activity and power estimate | Working, in the app and `dscope --json` |
-| Network traffic per interface | Working, on the app's dashboard and in `dscope`. Not in saved history. No figures per process |
-| Thread list for one selected process | Working, in `dscope` only. Turned off in the app on live data |
-| Live charts | Working, in the app |
-| Bottleneck detection | Working, in `dscope` and on the app's Diagnostics screen: busy cores, memory pressure, growing swap, and processes with lasting CPU use, disk use or memory growth |
-| History saved to disk | Working: total CPU, memory and swap for up to 30 days, in the app and with `dscope --save`, which also records the largest processes |
-| Session reports | Export from the app as a Markdown summary, or as JSON with every reading |
-| Call-stack sampling | Working, with `dscope profile`, for programs that are built to hand over access to themselves. The app's Profile screen offers this repository's three test programs |
-| Adaptive sampling | Working, the default of `dscope profile` and the app's Profile screen. Evaluated on our own test programs |
-| Controlled experiments | Done: 250 runs, a one-hour run, a process-counter experiment and a comparison with Apple's Time Profiler |
-| Own cost | Measured at one snapshot per second: `dscope` uses 0.8% of a core and about 5 MiB, the app 3.6% to 7.3% of a core. [All figures](docs/architecture.md#7-what-measuring-costs) |
+| **System** | CPU load per core and core type, memory, swap, memory pressure and network traffic per interface |
+| **Processes** | CPU, memory, disk activity and estimated power of the user's own processes. Thread list with `dscope --pid` |
+| **Stack profiling** | Adaptive or fixed rate, with function names, for C and Swift programs that opt in |
+| **Bottleneck detection** | Busy cores, memory pressure, growing swap, and processes with lasting CPU, disk use or memory growth |
+| **History** | Up to 30 days in a local SQLite database, at three resolutions |
+| **App** | Live charts, process table with search and sorting, history, diagnostics, profiling and export to Markdown or JSON |
+| **Command line** | Live view, JSON output, recording, history and profiling |
 
-## Quick start
+## Results
 
-Requires an Apple Silicon Mac with macOS 15 or later and Swift 6.3 or later. The Xcode Command Line Tools are enough. So far it has been run by hand on one machine, an Apple M6 with macOS 27.2.1 and Swift 6.4.4. GitHub Actions builds and tests it with Swift 6.3.3.
+All figures come from one Apple M6 with macOS 27.2.1 and this repository's own test programs. Other programs and machines may behave differently.
+
+### Accuracy at equal cost
+
+Adaptive sampling against fixed-rate sampling **with the same change detection and the same CPU cost**. Medians of ten paired runs of 130 s:
+
+| Test program | Profile error | 95% interval |
+| --- | --- | --- |
+| **S1:** changes that the counters show | **29.9% lower** | 22.9% to 32.5% lower |
+| **S4:** real algorithms in changing order | **14.0% lower** | 8.7% to 23.3% lower |
+| **S2:** changes that the counters miss | **15.5% lower** | 12.0% to 17.5% lower |
+| **S3:** no changes | No clear difference | 10.4% lower to 11.8% higher |
+
+![Profile error against profiler CPU for S1 and S4](docs/research/results/error-against-cost.png)
+
+The figure for S4 is corrected for a difference in cost, by a rule fixed in advance. Without the correction it is 10.0%.
+
+### Cost
+
+| What | Measured |
+| --- | --- |
+| Adaptive stack sampling, evaluated setup on S4 | 0.10% of one core |
+| Capturing one stack of 4, 35 and 125 frames | About 12, 29 and 73 µs of CPU |
+| `dscope`, one snapshot per second | 0.8% of one core, 4.6 MiB |
+| App, overview and process list | 3.6% and 7.3% of one core, about 100 MiB |
+| Writing history once a minute instead of every 10 s | 62% less data written in four hours (0.59 GB, not 1.55) |
+
+The [architecture document](docs/architecture.md#7-what-measuring-costs) has ranges, conditions and the four-hour runs.
+
+### Next to Apple's Time Profiler
+
+Profiles of whole 120-second runs of S4, compared with the program's own timing. Medians of five runs:
+
+| | Time Profiler | DarwinScope, 1000 per second | DarwinScope, adaptive |
+| --- | --- | --- | --- |
+| Largest error in one function, percentage points | 0.40 | 0.10 | 0.88 |
+| Samples taken | 119,900 | 115,400 | 5,600 |
+| Slowdown of the program | 0.3% | 1.4% | 0.7% |
+
+All three were close to the truth. Time Profiler serves here as a reference and not as a rival: it works on any program and slows it less, and DarwinScope's stack reading had been corrected on this very program. [Details](docs/research/evaluation-report.md#9-comparison-with-time-profiler)
+
+## Install
+
+Needs an Apple Silicon Mac with macOS 15 or later, and Swift 6.3 or later. The Xcode Command Line Tools are enough:
 
 ```sh
+xcode-select --install        # if they are missing
 git clone https://github.com/Saadcoder28/darwinscope.git
 cd darwinscope
+swift build -c release
 ```
 
-**Live system data in the terminal**
+**Start the app**
 
 ```sh
-swift run -c release dscope                       # one snapshot per second
-swift run -c release dscope --interval 250 --top 5
-swift run -c release dscope --count 10 --json     # one JSON object per snapshot
-swift run -c release dscope --pid <pid>           # threads of one of your processes
-swift run -c release dscope --save history.sqlite      # also record history, with process names
-swift run -c release dscope --history history.sqlite   # show the last hour of it
+App/Scripts/swift.sh run DarwinScope                 # live data from this Mac
+App/Scripts/swift.sh run DarwinScope --sample-data   # invented data, for a demo
+App/Scripts/bundle.sh                                # build App/.build/DarwinScope.app
 ```
 
-**Where a program spends its time**
+## Command line
+
+**Watch the system**
 
 ```sh
-swift run -c release dscope profile SyntheticWorkload 75             # adaptive sampling for 10 s
+swift run -c release dscope                              # one snapshot per second
+swift run -c release dscope --interval 250 --top 5       # faster, with the 5 busiest processes
+swift run -c release dscope --count 10 --json            # one JSON object per snapshot
+swift run -c release dscope --pid <pid>                  # threads of one of your processes
+```
+
+**Record and look back**
+
+```sh
+swift run -c release dscope --save history.sqlite        # also stores names of the largest processes
+swift run -c release dscope --history history.sqlite --last 30
+```
+
+**See where a program spends its time**
+
+```sh
+swift run -c release dscope profile SyntheticWorkload 75             # adaptive, for 10 s
 swift run -c release dscope profile --rate 100 SyntheticWorkload 75  # 100 samples per second
 ```
 
-This starts the program, samples its call stacks and lists its functions by share of time. The test program here spends 75% of its work in one function and 25% in another.
-
-Your own program can be profiled by path if it links the `CDarwinShim` library and calls `ds_hand_over_task()` when it starts. Any other program is ended after 5 seconds without having been sampled.
-
-**The app**
-
-```sh
-App/Scripts/swift.sh run DarwinScope                 # live data
-App/Scripts/swift.sh run DarwinScope --sample-data   # invented data, for screenshots and demos
-App/Scripts/swift.sh run DarwinScope --screen profile   # open on another screen
-App/Scripts/bundle.sh                                # build App/.build/DarwinScope.app
 ```
+SyntheticWorkload, 10.0 s with adaptive sampling
+455 samples, 0 changes of behavior seen, program used 1.00 cores
+Sampling cost 0.098% of one core, not counting the program's pauses
+
+   time  samples  function
+  76.5%      347  work_a
+  23.5%      108  work_b
+```
+
+This test program was asked to spend 75% of its time in `work_a`.
+
+`SyntheticWorkload`, `PhaseWorkload` and `AlgorithmWorkload` come with the repository. **To profile a program of your own,** link the `CDarwinShim` library, call `ds_hand_over_task()` when it starts, and pass its path to `dscope profile`. Any other program is ended after 5 seconds without having been sampled.
 
 ## Architecture
 
 ```mermaid
-flowchart LR
-  K[Darwin kernel] --> C[Collectors]
-  C --> L[LiveTelemetrySource]
-  L --> D[dscope]
-  L --> A[SwiftUI app]
-  M[MockTelemetrySource] -. sample data .-> A
-  W[Program built to allow it] -- hands over its task port --> S[StackProfiler]
-  P[SamplingPolicies] -- sampling rate --> S
-  S --> D
-  S --> A
-  S --> R[ExperimentRunner]
+flowchart TB
+  App[SwiftUI app] --> Mon
+  App --> Prof
+  CLI[dscope] --> Mon
+  CLI --> Prof
+  Run[ExperimentRunner] --> Prof
+  App --> Keep[Store and Diagnostics<br/>history, bottleneck rules]
+  CLI --> Keep
+  Mon[Collectors and Sampler<br/>system telemetry] --> Kernel
+  Prof[StackProfiler and Symbolizer] <--> Pol[SamplingPolicies<br/>pure functions]
+  Prof --> Shim[CDarwinShim<br/>launch, port handover, stack capture]
+  Shim --> Kernel[(Darwin kernel<br/>Mach, libproc, sysctl)]
 ```
 
-The app's views and state depend only on a small shared interface, not on the engine, so they can be tested with sample data.
+All parts share one set of value types, `DarwinScopeTelemetry`. The app's views and state depend on those types and not on the engine, so they run on invented data in tests.
 
-| Path | Contents |
-| --- | --- |
-| [`Sources/DarwinScopeTelemetry`](Sources/DarwinScopeTelemetry) | Snapshot types and the `TelemetrySource` protocol. Makes no system calls |
-| [`Sources/DarwinScopeEngine`](Sources/DarwinScopeEngine) | Collectors, scheduling, thread inspection and stack capture |
-| [`Sources/DarwinScopeStore`](Sources/DarwinScopeStore) | Aggregated history in a local SQLite database |
-| [`Sources/DarwinScopeDiagnostics`](Sources/DarwinScopeDiagnostics) | Rules that find bottlenecks in snapshots |
-| [`Sources/SamplingPolicies`](Sources/SamplingPolicies) | Fixed and adaptive sampling policies. Pure functions, no system calls |
-| [`Sources/CDarwinShim`](Sources/CDarwinShim) | C code for launching a program and reading its stacks. Programs that want to be profiled link it too |
-| [`Sources/dscope`](Sources/dscope) | Command-line tool |
-| [`Sources/SyntheticWorkload`](Sources/SyntheticWorkload) | Test program with a known split of CPU time |
-| [`Sources/WorkloadSupport`](Sources/WorkloadSupport) | Runs seeded phases of work and logs the true time in each function |
-| [`Sources/PhaseWorkload`](Sources/PhaseWorkload) | Experiment workloads S1 to S3, with changes that the counters show, changes that they miss, and none |
-| [`Sources/AlgorithmWorkload`](Sources/AlgorithmWorkload) | Experiment workload S4, a Swift program that sorts, compresses and hashes |
-| [`Sources/BurstWorkload`](Sources/BurstWorkload) | One process of experiment workload C1, which computes in bursts and sleeps in between |
-| [`Sources/StoreBenchmark`](Sources/StoreBenchmark) | Measures the cost of recording, storing and reading history |
-| [`Sources/StackBenchmark`](Sources/StackBenchmark) | Measures the cost of a stack sample |
-| [`Sources/ExperimentSupport`](Sources/ExperimentSupport) | Plan, conditions and data of the sampling experiments |
-| [`Sources/ExperimentRunner`](Sources/ExperimentRunner) | Runs the [sampling experiments](Experiments/README.md) and saves their raw data |
-| [`Sources/CounterCheck`](Sources/CounterCheck) | Measures whether sampling disturbs instructions per cycle, and how often that causes false changes |
-| [`Sources/FeasibilityChecks`](Sources/FeasibilityChecks) | Records the kernel behavior that the engine relies on |
-| [`App`](App) | SwiftUI app, in its own package |
-| [`docs`](docs) | Research, architecture and experiment design |
+### Telemetry pipeline
 
-### Design choices
+```mermaid
+flowchart LR
+  K[(Kernel counters)] --> C[Collectors<br/>CPU, memory, network, processes]
+  C --> S[Sampler<br/>counters to rates]
+  S -- newest 8 snapshots --> V[Live view]
+  V --> R[Ring buffers<br/>charts]
+  V --> B[Bottleneck detector]
+  V -- up to 60 waiting --> T[TelemetryStore]
+  T -- once a minute --> Q[(SQLite<br/>1 s, 10 s, 1 min)]
+```
 
-- **One call for most process data.** `proc_pid_rusage` supplies CPU time, memory, disk activity and energy without special permission for the user's own processes.
-- **A process is its PID plus its start time**, because macOS reuses PIDs.
-- **Rates use measured time**, not the requested interval.
-- **Bounded queues.** A slow consumer loses the oldest snapshots, and the loss is visible in the sequence numbers.
-- **Undocumented kernel limits are respected.** For example, macOS limits how often third-party apps get fresh memory statistics, so DarwinScope reads them about once a second.
+- **Rates use measured time**, not the requested interval, and a process is its PID plus its start time.
+- **Queues are bounded.** A slow consumer loses the oldest snapshots, and gaps in the sequence numbers show it.
 
-The [architecture document](docs/architecture.md) covers storage, overhead budget and failure handling. The [debugging history](docs/debugging-history.md) describes the faults we found, how they were fixed and which were never explained.
+### How a program is profiled
 
-To understand the code, start with the [code walkthrough](docs/code-walkthrough.md), which covers every source file. The [technical deep dive](docs/technical-deep-dive.md) explains how the difficult parts work, from reading a stack to the adaptive method.
+```mermaid
+sequenceDiagram
+  participant P as Profiler
+  participant T as Program
+  participant A as Policy
+  P->>T: Launch, with a port to answer on
+  T->>P: Own task port
+  P->>P: Check that it belongs to the launched PID
+  loop Every 50 ms
+    loop At random moments
+      P->>T: Suspend, read registers and frames, resume
+    end
+    P->>A: Functions seen, instructions per cycle
+    A->>P: Sampling rate for the next window
+  end
+```
+
+The program offers its own task port, so no debugger entitlement or administrator is involved, and running apps stay out of reach.
+
+## Adaptive sampling
+
+```mermaid
+flowchart TD
+  W[A window of 50 ms ends] --> I{Instructions per cycle<br/>more than 20% off?}
+  I -- yes --> N[Drop the older samples<br/>and start a new profile]
+  I -- no --> S{Do the stacks of the last second<br/>differ from the earlier ones?<br/>tested 5 times a second}
+  S -- yes --> O[Keep only the last second]
+  S -- no --> E
+  N --> E{Enough samples<br/>for the target precision?}
+  O --> E
+  E -- no --> F[Up to 1000 samples per second]
+  E -- yes --> L[Minimum rate]
+  F --> G[Budget guard<br/>at most 5% of a core]
+  L --> G
+  G --> W
+```
+
+- **Enough** follows from the standard error of a share, √(p(1 − p)/n). With 200 samples, a function at 50% is known to about 3.5 percentage points.
+- **The stack test** is a two-sample chi-square test.
+- **The policy is a pure value** without a clock or system calls, so recorded runs can be replayed and give the same decisions.
+- **Profiles are averaged over time, not over samples.** Otherwise the moments after a change, with the most samples, would count too much.
+
+`dscope profile` and the app aim for 200 samples for every program. The study tuned that number for each test program, so its accuracy figures describe the evaluated setups and not this general setting. The [technical deep dive](docs/technical-deep-dive.md) explains each step.
 
 ## Research
 
-The research question is whether a profiler can sample call stacks less often without losing accuracy. The method samples quickly until a profile is precise enough, slows down, and speeds up again when inexpensive process counters show a change.
+**Question:** can a profiler sample call stacks less often without losing accuracy, using only what macOS gives to ordinary programs?
 
-At equal profiling cost, the method was compared with fixed-rate sampling that uses the same change detection. Medians of ten paired runs on an Apple M6:
+**Method:** 250 controlled runs of 130 s, with four sampling policies on four test programs at up to three budgets. Hypotheses, limits and the analysis were fixed first. Cost was matched without looking at errors, and both sides of a comparison ran on the same seeds.
 
-| Test program | Profile error | 95% interval |
-| --- | --- | --- |
-| S1: changes that the counters show | **29.9% lower** | 22.9% to 32.5% lower |
-| S4: real algorithms in changing order | **14.0% lower** | 8.7% to 23.3% lower |
-| S2: changes that the counters miss | 15.5% lower | 12.0% to 17.5% lower |
-| S3: no changes | 2.5% higher, no clear difference | 10.4% lower to 11.8% higher |
+**Findings**
 
-![Profile error against profiler CPU for S1 and S4](docs/research/results/error-against-cost.png)
+- Adaptive sampling had a lower error on all three programs that change, and no clear advantage on the one that does not.
+- The counters drive the result: with them, the error was 48% lower on S1 and 34% lower on S4 than with the stack test alone.
+- Process counters are a different matter. Reading those of 562 processes 10 times a second took 2.79% of a core, more than the 0.5% expected, and reading them adaptively was 6% to 8% *less* accurate than at a fixed interval. So DarwinScope reads them at a fixed interval.
 
-- **Overhead was about 0.1% of one core** at 50 samples per second. The test programs have one thread and shallow stacks, so the saving is small in absolute terms.
-- **One expectation was wrong.** Reading the counters of all processes 10 times a second took 2.79% of a core, not under 0.5%. An adaptive way of reading them was 6% to 8% less accurate than a fixed interval.
-- **Compared with Apple's Time Profiler**, over whole runs of S4, both tools came close to the true CPU times. No function was off by more than 0.6 percentage points with Time Profiler, 0.2 with DarwinScope at the same rate, and 1.7 with the adaptive method, which took about 5% of the samples. DarwinScope's stack reading had been corrected on this very program, and it slowed the program more (1.4% against 0.3%), so this does not make it the better tool. The [report](docs/research/evaluation-report.md#9-comparison-with-time-profiler) explains why.
-- **These are our own test programs on one Mac.** The results may not carry over to other programs.
-- **The idea builds on earlier work**, especially Sembrant et al. (2011). The aim is a measured evaluation on macOS, not a new class of algorithm.
-- **Success thresholds were written down before data was collected**, and every result is reported, including the negative ones.
-- **A rehearsal already paid off.** Comparing trial samples with a test program's own timing showed that small library routines hid their caller, so one function got 66% of the samples when it used 79% of the time. The capture now reads the link register too. In a later check, samples gave 78% for a true 79%.
+The idea builds on earlier work, above all [Sembrant et al. (2011)](docs/research/related-work-and-algorithm.md). The contribution is a measured evaluation on Apple Silicon, not a new class of algorithm. Published methods were not tested against it.
 
-| Document | Contents |
-| --- | --- |
-| [Research report](docs/research/report.md) | **Start here.** Question, earlier work, method, results, failures and limits in one document |
-| [API feasibility](docs/api-feasibility.md) | Which macOS APIs are usable, their permissions and their accuracy limits |
-| [Related work and algorithm](docs/research/related-work-and-algorithm.md) | Prior research, candidates and simulation results |
-| [Experiment methodology](docs/research/experiment-methodology.md) | Workloads, baselines, metrics and success thresholds. Fixed since 22 December 2026 |
-| [Evaluation report](docs/research/evaluation-report.md) | Every result, limitations and how to reproduce them |
-| [Running the experiments](Experiments/README.md) | Steps, duration and data format |
-| [Experiment analysis](docs/research/analysis/README.md) | The script that turns raw data into tables and verdicts |
-
-## Testing
+**Reproduce the tables** from the raw data, on any system with Python:
 
 ```sh
-scripts/test.sh             # engine and shared interface
+python3 -m pip install numpy matplotlib
+git fetch origin 23538fc6179b77ed353b821e75d800221abeb7b8
+mkdir data
+for part in first second experiments; do
+  git show 23538fc6179b77ed353b821e75d800221abeb7b8:evaluation/$part.tar.gz | tar xz -C data
+done
+python3 docs/research/analysis/analyze.py data --out out    # every table and the figure
+python3 docs/research/analysis/check_h1.py data             # the main result, computed separately
+```
+
+[Running the experiments](Experiments/README.md) describes how to collect new data.
+
+## Development
+
+```sh
+scripts/test.sh             # engine, store, diagnostics and policies
 App/Scripts/swift.sh test   # app
 ```
 
-GitHub Actions builds and tests the engine and the app on macOS 26 for pull requests that change code. It skips the engine's own tests when only the app changes, and does not run again after a merge.
+GitHub Actions runs the tests on macOS 26 for pull requests that change code.
 
-## Privacy and security
+| Path | Contents |
+| --- | --- |
+| [`Sources/DarwinScopeTelemetry`](Sources/DarwinScopeTelemetry) | Shared value types and protocols |
+| [`Sources/DarwinScopeEngine`](Sources/DarwinScopeEngine) | Collectors, scheduling, stack profiling and symbols |
+| [`Sources/CDarwinShim`](Sources/CDarwinShim) | C code for launching, port handover and stack capture |
+| [`Sources/SamplingPolicies`](Sources/SamplingPolicies) | Fixed and adaptive policies, budget guard |
+| [`Sources/DarwinScopeStore`](Sources/DarwinScopeStore), [`Sources/DarwinScopeDiagnostics`](Sources/DarwinScopeDiagnostics) | SQLite history and bottleneck rules |
+| [`Sources/dscope`](Sources/dscope) | Command-line tool |
+| [`App`](App) | SwiftUI app, in its own package |
+| [`Experiments`](Experiments), [`Sources/ExperimentRunner`](Sources/ExperimentRunner) | The study: plan, runner and tuned settings |
+| [`docs`](docs) | Architecture, research and engineering notes |
 
-- Everything stays on the Mac. There is no network code.
-- On live data, the app saves total CPU, memory and swap use to `~/Library/Application Support/DarwinScope`, in a file that only the user's own account can read. It saves no process names. The History screen can delete everything.
-- `dscope --save` also records the names and paths of the largest processes, but only in the file that the user names. Only that user's account can read it.
-- Exported reports leave out process names unless the user includes them.
-- DarwinScope does not need root, private entitlements or changes to System Integrity Protection.
-- The app cannot read the threads of any process on live data. `dscope --pid` reads only the process it is given.
-- Stack sampling accepts only programs that DarwinScope launched itself and that are built to hand over access to themselves. Running apps and all other programs stay out of reach, and no administrator approval is needed.
+The [code walkthrough](docs/code-walkthrough.md) covers every source file, including the test programs and benchmarks.
 
-## Known limitations
+## Privacy
 
-- Detailed metrics are unavailable for processes owned by other users, including system daemons. They are listed as restricted.
-- Processes that start and exit between two snapshots are not seen.
-- CPU counters can lag by about 10 ms, so very short sampling intervals carry visible error.
-- Core types come from undocumented device data. They are reported as unknown if they disagree with the documented core counts.
-- Stack sampling has been tried on C and Swift test programs from this repository only. It needs code built with frame pointers.
-- `dscope profile` and the Profile screen differ from the evaluated setup: they use one general precision target and tell apart every function, so the measured accuracy may not carry over.
-- They count waiting as time too, so a function that sleeps can come out on top.
-- Swift function names are readable on macOS 27 with Swift 6.4 or later. Elsewhere they stay in the compiler's encoded form.
-- Network rates have not been compared with another tool. The byte counters were checked by sending a known amount over loopback.
-- Traffic of a virtual machine with a network adapter of its own can be counted twice in the network total.
-- Bottleneck limits are judgement, not measured. High use can be real work, such as a build, and the rules cannot tell the difference.
-- The app has not been tested by listening with VoiceOver. Its controls have accessibility names.
-- In one of three tries by hand, "Show Process" on the Diagnostics screen opened the wrong finding. The cause is not known.
-- Saving a report has been tried only in the folder that the save panel opens on.
-- The app's memory grows by about 8 MiB an hour while its window is open, and its CPU use rises slowly too. One cause was found and removed, but not all of the growth is explained. Restarting the app frees the memory.
-- `dscope --save` writes about 150 MB to disk an hour. A crash can lose up to a minute of history.
+Everything stays on the Mac, and there is no network code. The app stores totals only, never process names, in a file that only the user can read. `dscope --save` also stores the names of the largest processes, in the file that the user names. Reports leave names out unless the user includes them. [More](docs/architecture.md#9-privacy-and-security)
 
-## Roadmap
+## Documentation
 
-Later: [hardware diagnostics and automated system validation](docs/roadmap.md)
+| Document | Contents |
+| --- | --- |
+| [Architecture](docs/architecture.md) | Components, data flow, storage, failure handling and decisions |
+| [Technical deep dive](docs/technical-deep-dive.md) | How the difficult parts work |
+| [Code walkthrough](docs/code-walkthrough.md) | Every source file, and where to start for a change |
+| [Research report](docs/research/report.md) | The study in one document |
+| [Evaluation report](docs/research/evaluation-report.md) | Every result, and how to reproduce it |
+| [Debugging history](docs/debugging-history.md) | Faults, their causes and what they taught |
+| [Known limitations](docs/limitations.md) | What DarwinScope does not do, and open problems |
+
+[All documents](docs/README.md)
