@@ -6,6 +6,7 @@
 ![Apple Silicon](https://img.shields.io/badge/Apple%20Silicon-arm64-black)
 ![Swift 6.3 or later](https://img.shields.io/badge/Swift-6.3%2B-orange)
 ![No third-party dependencies](https://img.shields.io/badge/dependencies-none-brightgreen)
+[![MIT license](https://img.shields.io/badge/license-MIT-blue)](LICENSE.md)
 
 DarwinScope reads CPU, memory, network and process data straight from the Darwin kernel, and samples the call stacks of programs that opt in. It decides for itself when to sample fast and when to slow down. It is written in Swift and C, with a SwiftUI app and a command-line tool, and needs no root access.
 
@@ -331,3 +332,7 @@ Everything stays on the Mac, and there is no network code. The app stores totals
 | [Known limitations](docs/limitations.md) | What DarwinScope does not do, and open problems |
 
 [All documents](docs/README.md)
+
+## License
+
+[MIT](LICENSE.md)
