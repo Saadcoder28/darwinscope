@@ -171,7 +171,7 @@ It found two problems. The run was repeated twice on 27 December 2026, each time
   | After #77 | 15.2 MiB an hour | 125 to 182 MiB | 4.1 to 4.7 |
   | After #80 | 8.0 MiB an hour | 123 to 150 MiB | 3.95 to 4.39 |
 
-  There is one run of each, so "about half" is only a rough size. In the last run, macOS reported memory pressure for one minute, about 39 minutes in. That is before the part used for the growth.
+  There is one run of each, so the differences show only a rough size. In the last run, macOS reported memory pressure for one minute, about 39 minutes in. That is before the part used for the growth.
 
   One cause is known: in a window on the screen, Swift Charts kept small records with every update of a chart, mostly for its axes. #80 draws the axes as plain views instead. What still grows is not established. Before #80, AppKit's records for views that SwiftUI adds again grew by about 2.4 MiB an hour, and #80 does not change those.
 - **`dscope --save` writes less.** It wrote 1.55 GB in the first run and 0.59 GB in the second, after #78, 62% less, because it now writes once a minute instead of every 10 s. Each write changes a page for every process and metric. Its memory stayed flat at about 5 MiB in all runs.
