@@ -122,7 +122,7 @@ A package of its own. `App/Package.swift` shows the most important rule: only th
 | `History/HistoryView.swift`, `SavedHistoryView.swift`, `ExportMenu.swift` | This session, saved history and export |
 | `Diagnostics.swift` | Findings |
 | `ProfileView.swift` | The Profile screen |
-| `Components/TimeSeriesChart.swift`, `Components/Card.swift`, `Theme.swift` | The one chart type, cards and colors |
+| `Components/TimeSeriesChart.swift`, `Components/Card.swift`, `Theme.swift` | The one chart type, cards and colors. The chart draws its own axes, because those of Swift Charts kept memory with every update |
 
 **`DarwinScope/DarwinScopeApp.swift`** connects everything: live or sample data, the folder for history, the first screen (`--screen`), and quitting. Quitting waits until a profile has ended and the last readings are saved.
 

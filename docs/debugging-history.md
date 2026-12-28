@@ -138,17 +138,31 @@ The memory chart was drawn as a line at zero. This was found by looking at the i
 
 ## Still open
 
-### A fix that passed the test and failed the real check
+### An app whose memory grows
 
-**[#77](https://github.com/Saadcoder28/darwinscope/pull/77), 27 December 2026**
+**[#77](https://github.com/Saadcoder28/darwinscope/pull/77) and [#80](https://github.com/Saadcoder28/darwinscope/pull/80), 27 December 2026**
 
 - **Seen:** in a four-hour run on 26 December, the app's memory grew by 12.5 MiB an hour after the first hour.
+
+**First attempt: a fix that passed the test and failed the real check**
+
 - **Suspected:** the time labels of the charts. Their axis values were dates, so every update brought new ones, and the chart library seemed to keep the label of each.
-- **Change:** the charts use positions from 0 to 1, which stay the same, and write the times as text.
+- **Change (#77):** the charts use positions from 0 to 1, which stay the same, and write the times as text.
 - **In the test:** without a visible window, the dashboard's heap after 4,000 updates was 718.5 MiB before and 14.4 MiB after.
-- **In the real app:** another four-hour run grew by 15.2 MiB an hour. With one run each, this does not mean that it got worse. It does mean that the growth has another cause, about 4 KiB for each update, and that cause is not known.
+- **In the real app:** another four-hour run grew by 15.2 MiB an hour. With one run each, this does not mean that it got worse, but the growth had another cause.
 - **A sign that was there:** the test grew far faster than the app did. It showed a real fault, but not the one we were looking for.
-- **Lesson:** a test that reproduces a symptom need not reproduce its cause. The change was called a likely fix until the real app had been measured, and the measurement said no.
+
+**Second attempt: a cause in the visible window**
+
+- **Found:** in a window on the screen, Swift Charts kept small records with every update. In a test with made-up data, each update of our chart kept 14.6 blocks of memory. Curves with Apple's own axes kept 14.4, and the same without axes kept none. A computed binding for the pointer position kept about 2 more.
+- **Change (#80):** the charts draw their own grid lines and labels, keep the vertical range of the plot at 0 to 1, and use a plain binding.
+- **In the test:** in a visible window with made-up data, the dashboard kept 0 blocks for each update over about 2,500 updates, against 57 before.
+- **In the real app:** a third four-hour run grew by 8.0 MiB an hour. That is less, roughly half, but again it is one run, and the growth is not gone.
+
+**What is left**
+
+- The rest is not explained. Before #80, AppKit's records for views that SwiftUI adds again grew by about 2.4 MiB an hour. #80 does not change those, and they were not measured again.
+- **Lesson:** a test that reproduces a symptom need not reproduce its cause. Twice, a short test showed no growth and the real app still grew. Only the long run of the real app decides.
 
 ## Never fully explained
 

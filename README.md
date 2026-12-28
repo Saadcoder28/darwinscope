@@ -190,7 +190,7 @@ GitHub Actions builds and tests the engine and the app on macOS 26 for pull requ
 - The app has not been tested by listening with VoiceOver. Its controls have accessibility names.
 - In one of three tries by hand, "Show Process" on the Diagnostics screen opened the wrong finding. The cause is not known.
 - Saving a report has been tried only in the folder that the save panel opens on.
-- The app's memory grows by about 15 MiB an hour while its window is open, and its CPU use rises slowly too. The cause is not known. Restarting the app frees the memory.
+- The app's memory grows by about 8 MiB an hour while its window is open, and its CPU use rises slowly too. One cause was found and removed, but not all of the growth is explained. Restarting the app frees the memory.
 - `dscope --save` writes about 150 MB to disk an hour. A crash can lose up to a minute of history.
 
 ## Roadmap

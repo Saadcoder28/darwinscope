@@ -138,7 +138,7 @@ Collection makes blocking system calls on Swift's shared thread pool. Stack prof
 - **Every profiling window reports the CPU time of the profiling thread.** `BudgetGuard` uses it.
 - **Drawing the app is not included** in the figure that the app shows. Neither is the effect on the profiled program, which the experiments measured.
 
-**The whole programs were measured from outside** on 26 December 2026, on the development Mac, on mains power. Each figure is the median of three runs of two minutes, with the lowest and highest. Power is what macOS attributes to the process itself. These figures come from the build before pull requests [#77](https://github.com/Saadcoder28/darwinscope/pull/77) and [#78](https://github.com/Saadcoder28/darwinscope/pull/78):
+**The whole programs were measured from outside** on 26 December 2026, on the development Mac, on mains power. Each figure is the median of three runs of two minutes, with the lowest and highest. Power is what macOS attributes to the process itself. These figures come from the build before pull requests [#77](https://github.com/Saadcoder28/darwinscope/pull/77), [#78](https://github.com/Saadcoder28/darwinscope/pull/78) and [#80](https://github.com/Saadcoder28/darwinscope/pull/80):
 
 | Program | CPU, % of one core | Power, mW | Memory, MiB |
 | --- | --- | --- | --- |
@@ -161,10 +161,20 @@ Collection makes blocking system calls on Swift's shared thread pool. Stack prof
 | `dscope --save` | 5.3 MiB | 5.3 MiB |
 | App, overview open | 139.6 MiB | 163.5 MiB |
 
-It found two problems. After a change for each, the run was repeated on 27 December 2026, once:
+It found two problems. The run was repeated twice on 27 December 2026, each time after a change:
 
-- **The app's memory still grows, and the cause is not known.** After the first hour, it grew by 12.5 MiB an hour in the first run and by 15.2 in the second. One run each does not show whether that difference means anything. In the second run, the median of a quarter hour rose from 125 to 182 MiB, and CPU use from 4.1% to 4.7% of a core. #77 removed a growth of the chart labels that a test without a visible window had shown, but not the growth of the real app.
-- **`dscope --save` writes less.** It wrote 1.55 GB in the first run and 0.59 GB in the second, 62% less, because it now writes once a minute instead of every 10 s. Each write changes a page for every process and metric. Its memory stayed flat at about 5 MiB in both runs.
+- **The app's memory grows. This is reduced, but not solved.**
+
+  | Run | Growth after the first hour | Quarter-hour medians | CPU, % of one core |
+  | --- | --- | --- | --- |
+  | First | 12.5 MiB an hour | 127 to 168 MiB | 3.9 to 4.6 |
+  | After #77 | 15.2 MiB an hour | 125 to 182 MiB | 4.1 to 4.7 |
+  | After #80 | 8.0 MiB an hour | 123 to 150 MiB | 3.95 to 4.39 |
+
+  There is one run of each, so "about half" is only a rough size. In the last run, macOS reported memory pressure for one minute, about 39 minutes in. That is before the part used for the growth.
+
+  One cause is known: in a window on the screen, Swift Charts kept small records with every update of a chart, mostly for its axes. #80 draws the axes as plain views instead. What still grows is not established. Before #80, AppKit's records for views that SwiftUI adds again grew by about 2.4 MiB an hour, and #80 does not change those.
+- **`dscope --save` writes less.** It wrote 1.55 GB in the first run and 0.59 GB in the second, after #78, 62% less, because it now writes once a minute instead of every 10 s. Each write changes a page for every process and metric. Its memory stayed flat at about 5 MiB in all runs.
 
 The raw data of the first run and of the two-minute runs is on the branch [`engine/own-cost-data`](https://github.com/Saadcoder28/darwinscope/tree/engine/own-cost-data), which holds data only and is never merged.
 
