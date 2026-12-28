@@ -1,7 +1,6 @@
 # macOS telemetry API feasibility
 
-Status: draft 2, 2026-12-22, with check V10 and stack targets updated on 2026-12-26. Workstream: research.
-For: the engine workstream, then the app workstream for what the UI can and cannot show.
+Status: 2026-12-22, with check V10 and stack targets updated on 2026-12-26.
 
 ## How to read the evidence labels
 
@@ -11,7 +10,7 @@ For: the engine workstream, then the app workstream for what the UI can and cann
 | **[D]** | Stated in Apple documentation or an Apple session. |
 | **[R]** | Reported by a third party. |
 | **[U]** | Inference or general knowledge. Not checked. |
-| **[M]** | Measured by the engine workstream on the development Mac (Apple M6, macOS 27.2.1) on 2026-12-21, on 2026-12-22 for V17 and sampling cost, and on 2026-12-26 for V10. Single run, not a benchmark. |
+| **[M]** | Measured on the development Mac (Apple M6, macOS 27.2.1) on 2026-12-21, on 2026-12-22 for V17 and sampling cost, and on 2026-12-26 for V10. Single run, not a benchmark. |
 
 **Only items marked [M] have been run on a Mac.** The Mac runs macOS 27, and no macOS 27 kernel source was identified among the published tags, so every other [S] item must still be confirmed there. Section 8 lists the checks (V1 to V17).
 
@@ -76,7 +75,7 @@ Sending 5 GiB over the loopback interface confirmed this on macOS 27 [M]:
 
 `IFLIST2` also moved in steps of 1 KiB. Reading all 26 interfaces through the MIB took about 2 µs of CPU.
 
-**Traffic per process is not available.** `proc_pid_rusage` has no network fields, and the `libproc` socket calls give buffer sizes, not bytes transferred. The engine workstream found no public header for the source that Apple's `nettop` uses.
+**Traffic per process is not available.** `proc_pid_rusage` has no network fields, and the `libproc` socket calls give buffer sizes, not bytes transferred. We found no public header for the source that Apple's `nettop` uses.
 
 ### Per process
 
@@ -180,7 +179,7 @@ The [macmon README](https://github.com/vladkens/macmon) says that from macOS 27 
 
 ## 8. Checks to run on the Mac
 
-Record macOS version, build, chip and the raw output for each. The Status column reflects the engine workstream's single run on 2026-12-21, on 2026-12-22 for V17 and on 2026-12-26 for V10.
+Record macOS version, build, chip and the raw output for each. The Status column reflects a single run on 2026-12-21, on 2026-12-22 for V17 and on 2026-12-26 for V10.
 
 | ID | Check | Pass condition | Blocks | Status |
 | --- | --- | --- | --- | --- |
@@ -206,7 +205,7 @@ Record macOS version, build, chip and the raw output for each. The Status column
 
 GitHub's standard arm64 macOS runners are 3-core M1 virtual machines with 7 GB of memory. They are free for public repositories, while private repositories draw on included minutes ([GitHub](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)). [D]
 
-Use CI for builds and logic tests only. Instructions and cycles read zero on these runners, as reported by the engine workstream on 2026-12-22. That agrees with Apple's kernel notes, which limit those counts to non-virtualized devices [S]. **No benchmark result should come from CI.**
+Use CI for builds and logic tests only. Instructions and cycles read zero on these runners, as seen on 2026-12-22. That agrees with Apple's kernel notes, which limit those counts to non-virtualized devices [S]. **No benchmark result should come from CI.**
 
 ## Sources
 

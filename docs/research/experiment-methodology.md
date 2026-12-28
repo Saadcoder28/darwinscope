@@ -1,6 +1,6 @@
 # Experiment methodology
 
-Status: **frozen**, version 1, 2026-12-22. Workstream: research. Sections 2 to 8 are fixed from the merge of the pull request that set this status, before any evaluation data was collected. Record later changes in section 11 with a date and reason.
+Status: **frozen**, version 1, 2026-12-22. Sections 2 to 8 are fixed from the merge of the pull request that set this status, before any evaluation data was collected. Record later changes in section 11 with a date and reason.
 
 ## 1. Scope
 
