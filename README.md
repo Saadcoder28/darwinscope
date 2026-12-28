@@ -109,7 +109,7 @@ The figure for S4 is corrected for a difference in cost, by a rule fixed in adva
 | App, overview and process list | 3.6% and 7.3% of one core, about 100 MiB |
 | Writing history once a minute instead of every 10 s | 62% less data written in four hours (0.59 GB, not 1.55) |
 
-The [architecture document](docs/architecture.md#7-what-measuring-costs) has ranges, conditions and the four-hour runs.
+The figures for `dscope` and the app are from two-minute runs. Over hours, `dscope` stayed level and the app's memory [grows slowly](docs/limitations.md#open-problems). The [architecture document](docs/architecture.md#7-what-measuring-costs) has ranges, conditions and the four-hour runs.
 
 ### Next to Apple's Time Profiler
 
